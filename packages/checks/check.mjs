@@ -1,5 +1,5 @@
 // npm run check. Uses the built page the way a visitor would, then renders every instrument once. Fails with one plain sentence.
-import fs from 'fs'; import { execFileSync } from 'child_process'; import { PAGE, serve, launch } from './browser.mjs';
+import fs from 'fs'; import { execFileSync } from 'child_process'; import { example } from '../render/example.mjs'; import { PAGE, serve, launch } from './browser.mjs';
 const NAMES = ['mridangam', 'thavil', 'nadaswaram', 'tabla', 'veena', 'yazh', 'parai'], HEAVIEST = 2.4e6, must = (ok, why) => { if (!ok) throw new Error(why); };
 let failed = 0; const check = async (name, f) => { const t = Date.now(); try { await f(); console.log(`ok    ${name}  ${((Date.now() - t) / 1000).toFixed(0)}s`); } catch (e) { failed++; console.log(`FAIL  ${name}  ${e.message.split('\n')[0]}`); } };
 const site = await serve(), browser = await launch();
@@ -28,5 +28,12 @@ await check('every instrument renders', () => {
   const log = execFileSync('node', ['packages/render/shot.mjs', NAMES.join(','), 'out/check/a.jpg', JSON.stringify({ samples: 2, w: 216, h: 384, shots })], { encoding: 'utf8', timeout: 600000 }); must(!/ERR|\[error\]/.test(log), log.split('\n').find((l) => /ERR|\[error\]/.test(l)));
   // an empty studio is a smooth backdrop and compresses to almost nothing, so a small file means nothing was drawn
   NAMES.forEach((n, i) => { const s = fs.statSync(`out/check/a_${i}.jpg`).size; must(s > 9000, `${n} came out blank (${s} bytes)`); });
+});
+await check('the realism folder works on its own', async () => {
+  const dir = 'packages/lightbox/src/engine/', code = fs.readdirSync(dir).filter((f) => f.endsWith('.js')).map((f) => fs.readFileSync(dir + f, 'utf8')).join('\n'), guide = fs.readFileSync(dir + 'README.md', 'utf8');
+  for (const row of guide.split('## Where each effect lives')[1].split('\n## ')[0].split('\n').filter((l) => l.startsWith('| ') && l.includes('.js'))) for (const [, n] of row.matchAll(/`([^`]+)`/g)) must(n.endsWith('.js') ? fs.existsSync(dir + n) : n.split('.').every((w) => new RegExp(`\\b${w}\\b`).test(code)), `the guide mentions ${n}, which is gone`);
+  for (const [, f] of fs.readFileSync('llms.txt', 'utf8').matchAll(/lightbox\/main\/([^)\s]+)/g)) must(fs.existsSync(f), `llms.txt links to ${f}, which is missing`);
+  for (const [, f] of guide.matchAll(/\]\((\.\.[^)]+)\)/g)) must(fs.existsSync(dir + f), `the guide links to ${f}, which is missing`);
+  await example('out/check/kettle.jpg', 'still=2'); const s = fs.statSync('out/check/kettle.jpg').size; must(s > 14000, `the kettle came out blank (${s} bytes)`);
 });
 console.log(failed ? `\n${failed} failed` : '\nall good'); process.exit(failed ? 1 : 0);

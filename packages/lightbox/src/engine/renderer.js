@@ -274,6 +274,11 @@ export class Studio {
       update?.(at(.5)); this.subframe(i, samples, path);
     } this.develop(samples);
   }
+  // The finished picture as ImageData. Needs offscreen: true. A headless browser cannot photograph a WebGPU canvas (it comes out black), so read it back with this.
+  async image() {
+    const W = this.width, H = this.height, px = await this.renderer.readRenderTargetPixelsAsync(this.outRT, 0, 0, W, H), row = px.length / H | 0, img = new ImageData(W, H), gl = this.renderer.backend.isWebGLBackend; // rows are padded, and WebGL hands them over bottom first
+    for (let y = 0; y < H; y++) img.data.set(px.subarray(y * row, y * row + W * 4), (gl ? H - 1 - y : y) * W * 4); for (let i = 3; i < img.data.length; i += 4) img.data[i] = 255; return img;
+  }
   // Live: one sub-frame while things move, then keep refining when still.
   live(moving, target = 48) {
     if (moving) this.index = 0;

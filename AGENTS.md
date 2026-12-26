@@ -1,6 +1,6 @@
 # For coding agents
 
-Read this before you change anything. People have `CONTRIBUTING.md`.
+Read this before you change anything. People have `CONTRIBUTING.md`. Only here to reuse the shaders in another project? Read `packages/lightbox/src/engine/README.md` instead.
 
 ## Commands
 
@@ -9,6 +9,7 @@ Read this before you change anything. People have `CONTRIBUTING.md`.
     npm run check          build, open the page at two widths, render every instrument (about 2 minutes)
     npm run shot -- tabla out/a.jpg '{"samples":6,"light":{"backdrop":"black"},"shot":{"from":{"az":-18,"el":27,"dist":11}}}'
     npm run reel -- reels/tamil-instruments.json out/board.jpg --sheet     one still per shot, always do this before a full render
+    npm run example -- out/k.jpg "still=16"     the engine folder on its own, lighting an ordinary three.js kettle
     npm run screens        photograph the built page into docs/screens
     npm run stills         render docs/stills (slow)
 
@@ -16,7 +17,7 @@ If Chromium is missing: `npx playwright install chromium`. Full renders also nee
 
 ## Where things are
 
-- `packages/lightbox/src/engine`: light, surfaces, lens, reel director. No instrument knowledge in here.
+- `packages/lightbox/src/engine`: light, surfaces, lens, reel director. No instrument knowledge in here, and no imports from outside it: other projects copy this folder. Its `README.md` is the guide they follow, so keep it true.
 - `packages/lightbox/src/objects`: one file per instrument. `hardware.js` holds the shared finishes and parts.
 - `apps/web`: the public page. `packages/render`: command line rendering. `packages/checks`: checks and pictures.
 - `reels/*.json`: shot lists. `docs/making.md`: how to model an object and direct a reel.

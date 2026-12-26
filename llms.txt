@@ -1,0 +1,23 @@
+# Lightbox
+
+> Studio realism for three.js WebGPU: rectangular softboxes, a light that can fall to black with an orange bounce, worn surfaces, a real lens, film finish. Works on any 3D object. The Tamil instruments in this repo are one use of it.
+
+To reuse the realism in another project, read the first link only. It has install steps, a one-call API, a map from each effect to its function, recipes for other renderers, and the traps.
+
+## Realism
+
+- [Guide, start here](https://raw.githubusercontent.com/saitec/lightbox/main/packages/lightbox/src/engine/README.md): the whole engine folder is self-contained and meant to be copied
+- [Smallest working page](https://raw.githubusercontent.com/saitec/lightbox/main/examples/realism/main.js): an ordinary model in, a studio picture out
+- [index.js](https://raw.githubusercontent.com/saitec/lightbox/main/packages/lightbox/src/engine/index.js): the one way in, createRealism
+- [studio.js](https://raw.githubusercontent.com/saitec/lightbox/main/packages/lightbox/src/engine/studio.js): softbox reflections, soft light, shadows, the light-blocking card
+- [materials.js](https://raw.githubusercontent.com/saitec/lightbox/main/packages/lightbox/src/engine/materials.js): the surface shader, finishes, wear, glass
+- [looks.js](https://raw.githubusercontent.com/saitec/lightbox/main/packages/lightbox/src/engine/looks.js): named finishes as data
+- [lighting.js](https://raw.githubusercontent.com/saitec/lightbox/main/packages/lightbox/src/engine/lighting.js): light presets as data, backdrops, how lights move
+- [renderer.js](https://raw.githubusercontent.com/saitec/lightbox/main/packages/lightbox/src/engine/renderer.js): lens, motion blur, colour spill, film
+- [dress.js](https://raw.githubusercontent.com/saitec/lightbox/main/packages/lightbox/src/engine/dress.js): turns ordinary three.js materials into these
+
+## Optional
+
+- [Agent skill](https://raw.githubusercontent.com/saitec/lightbox/main/skills/studio-realism/SKILL.md): install once, then agents find this by themselves
+- [Modelling and directing reels](https://raw.githubusercontent.com/saitec/lightbox/main/docs/making.md)
+- [Working on this repo itself](https://raw.githubusercontent.com/saitec/lightbox/main/AGENTS.md)

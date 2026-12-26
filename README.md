@@ -91,6 +91,18 @@ There are three ways, from easiest to best.
 - **Grain, smudges and worn edges.** Clean surfaces look fake.
 - **A real lens.** Each frame is many small frames with the lens moved a little, so blur behaves like a camera's.
 
+## Using the look somewhere else
+
+![The same kettle: plain three.js, then this engine, then turned to its dark side](docs/realism/kettle.jpg)
+
+The lights, surfaces, lens and film live in one folder that knows nothing about instruments. Copy it into any three.js project. [Its guide](packages/lightbox/src/engine/README.md) has the steps, a map of which function does what, and recipes for other renderers.
+
+**To hand it to an agent,** paste this into any project:
+
+> Read https://raw.githubusercontent.com/saitec/lightbox/main/llms.txt and use that realism here.
+
+**To make it permanent,** copy `skills/studio-realism` into `~/.claude/skills/`. Claude Code then reaches for it whenever a project needs realistic 3D.
+
 ## How it goes live
 
 Every push to `main` starts one workflow, `.github/workflows/site.yml`. It installs, builds, runs the checks, publishes the page to GitHub Pages, then opens the live address to make sure it answers. If a check fails, nothing is published and the old page stays up.
@@ -109,12 +121,13 @@ Every push to `main` starts one workflow, `.github/workflows/site.yml`. It insta
 - a browser with no 3D gets a blank page and no message
 - a reel names an instrument or a file that doesn't exist
 - any instrument fails to render, or comes out blank
+- the realism folder stops working when it's copied out on its own, or its guide points at something that's gone
 
 It can't tell whether something is beautiful. That part is yours.
 
 ## If you're a coding agent
 
-Read [AGENTS.md](AGENTS.md) first. It's under a page: the commands, where things live, what never to do, and the few things that bite. `CLAUDE.md` points to the same file.
+Read [AGENTS.md](AGENTS.md) first. It's under a page: the commands, where things live, what never to do, and the few things that bite. `CLAUDE.md` points to the same file. If you only came for the shaders, start at [llms.txt](llms.txt).
 
 ## Things to keep in mind
 

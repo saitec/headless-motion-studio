@@ -10,7 +10,8 @@
     "screens": "node packages/checks/screens.mjs",
     "stills": "node packages/checks/stills.mjs",
     "reel": "node packages/render/render.mjs",
-    "shot": "node packages/render/shot.mjs"
+    "shot": "node packages/render/shot.mjs",
+    "example": "node packages/render/example.mjs"
   },
   "license": "UNLICENSED",
   "dependencies": {
