@@ -155,7 +155,7 @@ export function createMaterials(S, { transmitted } = {}) {
       // ---- lighting -------------------------------------------------------
       // Fold sub-pixel normal variation into roughness so distant grain does not sparkle.
       const dn = dFdx(N), dm = dFdy(N), va = dot(dn, dn).add(dot(dm, dm));
-      rough.assign(clamp(sqrt(rough.mul(rough).add(min(va.mul(.12), .05))), .045, 1)); coatR.assign(clamp(coatR, .03, 1));
+      rough.assign(clamp(sqrt(rough.mul(rough).add(min(va.mul(.25), .3))), .045, 1)); coatR.assign(clamp(coatR, .03, 1));
       const nv = max(dot(N, V), .035).toVar(), a = rough.mul(rough).toVar();
       const filmK = o.film ? { kind: 'soap', ...(typeof o.film === 'string' ? { kind: o.film } : o.film) } : null, filmNm = filmK ? filmDepth(c, filmK).toVar() : null, filmOnMetal = filmK && ['titanium', 'steel'].includes(filmK.kind);
       if (filmOnMetal) albedo.assign(mix(albedo, film(filmK.kind, filmNm, nv), metal.mul(filmK.amount ?? 1)));
