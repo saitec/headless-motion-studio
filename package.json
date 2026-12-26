@@ -1,0 +1,27 @@
+{
+  "name": "lightbox",
+  "version": "1.0.0",
+  "description": "Studio-lit product rendering and reel making with three.js WebGPU",
+  "type": "module",
+  "scripts": {
+    "dev": "node apps/web/dev.mjs",
+    "build": "node apps/web/build.mjs",
+    "check": "npm run build && node packages/checks/check.mjs",
+    "screens": "node packages/checks/screens.mjs",
+    "stills": "node packages/checks/stills.mjs",
+    "reel": "node packages/render/render.mjs",
+    "shot": "node packages/render/shot.mjs"
+  },
+  "license": "UNLICENSED",
+  "dependencies": {
+    "@fontsource-variable/anek-tamil": "^6.0.0",
+    "esbuild": "^0.28.2",
+    "mediabunny": "^1.66.8",
+    "three": "^0.188.0",
+    "three-mesh-bvh": "^0.10.1"
+  },
+  "private": true,
+  "devDependencies": {
+    "playwright": "^1.63.0"
+  }
+}

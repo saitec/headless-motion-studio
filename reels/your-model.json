@@ -1,0 +1,66 @@
+{
+ "fps": 24,
+ "objects": [
+  "shape"
+ ],
+ "options": {
+  "shape": {
+   "glb": "examples/lamp.glb"
+  }
+ },
+ "light": {
+  "preset": "signature",
+  "backdrop": "teal"
+ },
+ "camera": {
+  "fov": 22,
+  "fstop": 2.4
+ },
+ "shots": [
+  {
+   "dur": 2,
+   "ease": "out",
+   "from": {
+    "az": 60,
+    "el": 4,
+    "dist": 4.6,
+    "target": [
+     0.8,
+     0.9,
+     0
+    ],
+    "fstop": 1.8
+   },
+   "to": {
+    "az": 44,
+    "el": 2,
+    "dist": 5.2
+   },
+   "focus": "Shade",
+   "spin": [
+    -60,
+    0
+   ]
+  },
+  {
+   "dur": 3,
+   "from": {
+    "az": -20,
+    "el": 14,
+    "dist": 9.4,
+    "shift": [
+     0,
+     0.06
+    ]
+   },
+   "to": {
+    "az": 24,
+    "el": 8,
+    "dist": 10.4
+   },
+   "title": "Desk lamp",
+   "sub": "any glb file works",
+   "fadeOut": 0.25
+  }
+ ]
+}

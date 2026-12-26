@@ -1,0 +1,9 @@
+// npm run screens. Photographs the built page, laptop and phone, into docs/screens. Run npm run build first.
+import fs from 'fs'; import { serve, launch } from './browser.mjs'; fs.mkdirSync('docs/screens', { recursive: true });
+const site = await serve(), b = await launch(), NAMES = ['mridangam', 'thavil', 'nadaswaram', 'tabla', 'veena', 'yazh', 'parai', 'ensemble'], only = process.argv.slice(2);
+for (const [kind, w, h] of [['laptop', 1280, 800], ['phone', 390, 844]]) for (const n of [...NAMES, 'panel', 'apart']) { const f = `${kind}-${n}`; if (only.length && !only.includes(f)) continue;
+  const p = await b.newPage({ viewport: { width: w, height: h } }); p.setDefaultTimeout(180000); const who = n === 'panel' ? 'thavil' : n === 'apart' ? 'mridangam' : n; await p.goto(`${site.url}?webgl#${who}`); await p.waitForFunction(() => window.appReady, null, { timeout: 180000 });
+  // software drawing is slow, so stop the live loop, jump the camera to where it is heading, and take one careful frame
+  await p.evaluate(async ([n, w, h]) => { const { studio, st } = appReady, tick = () => new Promise((r) => setTimeout(r, 60)); st.playing = false; if (n === 'panel') document.getElementById('light').click(); if (n === 'apart') { document.getElementById('ex').value = 70; st.explode = 70; st.goal.dist *= 1.3; } st.res = 1; Object.assign(st.cam, st.goal); await new Promise((r) => { const f = st.frames; const i = setInterval(() => { st.res = 1; if (st.frames > f + 1) { clearInterval(i); r(); } }, 20); }); st.busy = true; studio.setSize(w, h); for (let i = 0; i < 8; i++) { studio.subframe(i, 8); await tick(); } studio.develop(8); document.getElementById('msg').textContent = ''; }, [n, w, h]);
+  await p.screenshot({ path: `docs/screens/${f}.jpg`, quality: 88, type: 'jpeg' }); console.log(f); await p.close(); }
+await b.close(); site.close();

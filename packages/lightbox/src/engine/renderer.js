@@ -1,0 +1,258 @@
+// Frame pipeline. One code path serves live preview and final reels:
+//   each sub-frame: jittered light + lens + pixel + time -> shadows -> G-buffer -> glass -> bounce/reflections -> residual blur
+//   all sub-frames are averaged in linear HDR, then bloom + film response are applied once.
+// With 1 sub-frame it behaves like a game renderer; with 16-64 it converges to a real lens and real soft lights.
+import * as THREE from 'three/webgpu';
+import { Fn, float, vec2, vec3, vec4, uniform, uniformArray, dot, normalize, max, min, mix, pow, abs, smoothstep, length, sqrt, exp, select, clamp, saturate, texture, floor, fract, sin, cos,
+  screenUV, screenCoordinate, positionWorld, cameraPosition, normalWorldGeometry, cameraViewMatrix, reflect, Loop, If, Break, outputStruct, property, luminance, log2, step, mat3, mat4, textureSize, int, cross, uv } from 'three/tsl';
+import { createStudioUniforms, backdrop, ign, MAX_LIGHTS } from './studio.js';
+import { octDecode, unpack3, LAYER } from './materials.js';
+import { compileLighting } from './lighting.js';
+
+const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
+const HF = THREE.HalfFloatType, FT = THREE.FloatType;
+
+export class Studio {
+  constructor(canvas, { width, height, scale = 1, forceWebGL = false, offscreen = false } = {}) {
+    this.S = createStudioUniforms();
+    this.renderer = new THREE.WebGPURenderer({ canvas, antialias: false, alpha: false, forceWebGL, powerPreference: 'high-performance' });
+    this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace; this.renderer.toneMapping = THREE.NoToneMapping; this.renderer.autoClear = true;
+    this.renderer.setPixelRatio(1);
+    this.scene = new THREE.Scene(); this.camera = new THREE.PerspectiveCamera(24, 9 / 16, .1, 60);
+    this.view = { az: 30, el: 15, roll: 0, dist: 7, fov: 24, target: new THREE.Vector3(), focus: null, fstop: 2.8 };
+    this.light = null; this.scale = scale; this.samples = 1; this.index = 0; this.sum = 0;
+    const u = (v, t) => uniform(v, t);
+    this.u = { focus: u(7), coc: u(0), maxCoc: u(60), residual: u(1), clean: u(.2), res: u(new THREE.Vector2(1, 1)), p00: u(1), p11: u(1), p02: u(0), p12: u(0), cam: u(new THREE.Matrix4()), exposure: u(1), inv: u(1), bloom: u(.05), vignette: u(.32), grain: u(.018), aberration: u(.0009), giRadius: u(.55), gi: u(1), ssr: u(1), out: u(new THREE.Vector2(1, 1)), sharpen: u(.18), fade: u(1), halation: u(.35), saturation: u(1.04), contrast: u(1.16) };
+    this.transmitted = { depth: null, color: null, back: null, p00: this.u.p00, p11: this.u.p11 };
+    this.outRT = offscreen ? new THREE.RenderTarget(4, 4, { depthBuffer: false, type: THREE.UnsignedByteType }) : null; this.targets(); this.passes(); this.setSize(width, height);
+    this.radius = 1.7; this.offscreen = offscreen;
+  }
+  async init() { await this.renderer.init(); for (const c of [this.camera, this.shadowCam]) c.coordinateSystem = this.renderer.coordinateSystem; return this; }
+  targets() {
+    const rt = (o) => { const t = new THREE.RenderTarget(4, 4, { depthBuffer: false, type: HF, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, ...o }); return t; };
+    this.g = rt({ count: 3, depthBuffer: true }); this.g.textures[1].type = FT; for (const i of [1, 2]) this.g.textures[i].minFilter = this.g.textures[i].magFilter = THREE.NearestFilter;
+    this.glassRT = rt({ count: 2, depthBuffer: true }); this.backRT = rt({ depthBuffer: true, type: HF, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+    this.lit = rt({}); const mip = { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter };
+    this.half = rt({ count: 2, ...mip }); for (const t of this.half.textures) { t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; }
+    this.accum = rt({ type: HF }); this.glow = rt(mip);
+    this.transmitted.depth = this.g.textures[1]; this.transmitted.color = this.half.textures[0]; this.transmitted.back = this.backRT.texture;
+  }
+  passes() {
+    const S = this.S, U = this.u, gA = this.g.textures[0], gB = this.g.textures[1], gC = this.g.textures[2], quad = (node, o = {}) => { const m = new THREE.NodeMaterial(); m.lights = false; m.fog = false; m.depthTest = m.depthWrite = false; m.fragmentNode = node; Object.assign(m, o); return new THREE.QuadMesh(m); };
+    const px = vec2(1).div(U.res);
+    // view-space position from uv + linear depth, honouring the sheared lens frustum
+    const vpos = (st, d) => vec3(st.x.mul(2).sub(1).add(U.p02).mul(d).div(U.p00), float(1).sub(st.y.mul(2)).add(U.p12).mul(d).div(U.p11), d.negate());
+    const vuv = (p) => vec2(p.x.mul(U.p00).div(p.z.negate()).sub(U.p02).mul(.5).add(.5), float(.5).sub(p.y.mul(U.p11).div(p.z.negate()).sub(U.p12).mul(.5)));
+    const toView = (n) => cameraToView.mul(vec4(n, 0)).xyz, cameraToView = U.cam;
+
+    // --- bounce light, contact shade and reflections between parts ---
+    const transport = Fn(() => {
+      const st = screenUV.toVar(), A = texture(gA, st).toVar(), B = texture(gB, st).toVar(), C = texture(gC, st).toVar(), bg = backdrop(S, st).toVar();
+      const col = bg.toVar(), depth = B.z.toVar();
+      If(A.a.greaterThan(.5), () => {
+        const P = vpos(st, depth).toVar(), N = normalize(toView(octDecode(B.xy))).toVar(), F = unpack3(B.w).toVar(); F.mulAssign(F); const rough = C.a.toVar();
+        const rPx = clamp(U.giRadius.mul(U.p11).mul(.5).div(depth), .01, .3).toVar(), rot = ign(S, 3).mul(6.2832).toVar(), sh = ign(S, 5).toVar();
+        const occ = float(0).toVar(), bounce = vec3(0).toVar(), n = 12;
+        for (let i = 0; i < n; i++) {
+          const t = float(i).add(sh).add(.5 * 1).div(n + .5), a = rot.add(i * 2.39996), r = rPx.mul(t.mul(t).mul(.96).add(.012)), q = st.add(vec2(cos(a), sin(a)).mul(r).mul(vec2(U.res.y.div(U.res.x), 1))).toVar();
+          const b = texture(gB, q).toVar(), ca = texture(gA, q).toVar(), D = vpos(q, b.z).sub(P).toVar(), d2 = dot(D, D).toVar(), inv = float(1).div(sqrt(d2.add(1e-6)));
+          const form = max(dot(N, D).mul(inv).sub(.06), 0).mul(exp(d2.div(U.giRadius.mul(U.giRadius)).mul(-2.2))).mul(ca.a).toVar();
+          occ.addAssign(form); const L = ca.rgb.add(texture(gC, q).rgb.mul(.6)); bounce.addAssign(L.div(luminance(L).mul(.35).add(1)).mul(form));
+        }
+        const k = 2.3 / n, ao = float(1).sub(min(occ.mul(k), .86).mul(U.gi)).toVar();
+        const diffuse = A.rgb.toVar(), spec = C.rgb.toVar();
+        // reflected neighbour, traced in view space with a roughness-wide jitter
+        const V = normalize(P).toVar(), Rv = reflect(V, N).toVar(), hitC = vec3(0).toVar(), hitW = float(0).toVar();
+        If(rough.lessThan(.72).and(U.ssr.greaterThan(0)), () => {
+          const j = vec3(ign(S, 11), ign(S, 13), ign(S, 17)).sub(.5).mul(2), dir = normalize(Rv.add(j.mul(rough.mul(rough).mul(.62)))).toVar(), st0 = ign(S, 19).toVar();
+          const maxD = float(1.7), steps = 18, prev = float(0).toVar(), found = float(0).toVar(), tHit = float(0).toVar(), org = P.add(N.mul(depth.mul(.0012))).toVar();
+          Loop({ start: 0, end: steps, type: 'int' }, ({ i }) => {
+            const f = float(i).add(st0).add(.35).div(steps), t = f.mul(f).mul(maxD).add(.004).toVar(), p = org.add(dir.mul(t)).toVar(), q = vuv(p).toVar();
+            If(q.x.lessThan(0).or(q.x.greaterThan(1)).or(q.y.lessThan(0)).or(q.y.greaterThan(1)).or(p.z.greaterThan(-.05)), () => { Break(); });
+            const z = texture(gB, q).level(0).z.toVar(), dz = p.z.negate().sub(z).toVar();
+            If(z.greaterThan(0).and(dz.greaterThan(0)).and(dz.lessThan(t.sub(prev).mul(1.5).add(.05))), () => { found.assign(1); tHit.assign(t); Break(); });
+            prev.assign(t);
+          });
+          If(found.greaterThan(.5), () => {
+            const lo = prev.toVar(), hi = tHit.toVar();
+            for (let i = 0; i < 4; i++) { const m = lo.add(hi).mul(.5).toVar(), p = org.add(dir.mul(m)).toVar(), z = texture(gB, vuv(p)).level(0).z, behind = p.z.negate().greaterThan(z).toVar(); hi.assign(select(behind, m, hi)); lo.assign(select(behind, lo, m)); }
+            const q = vuv(org.add(dir.mul(hi))).toVar(), hb = texture(gB, q).level(0), facing = dot(normalize(toView(octDecode(hb.xy))), dir).negate(), a = texture(gA, q).level(0);
+            // a rough reflection is a soft one: average a small ring round the hit, wider with roughness and distance
+            const ring = rough.mul(rough).mul(hi).mul(U.p11).mul(.16).div(depth).toVar(), hc = vec3(0).toVar(); for (let k = 0; k < 4; k++) { const an = rot.add(k * 1.5708), qq = q.add(vec2(cos(an).mul(U.res.y.div(U.res.x)), sin(an)).mul(ring)); hc.addAssign(texture(gA, qq).level(0).rgb.add(texture(gC, qq).level(0).rgb).min(12).mul(.25)); }
+            const edge = min(min(q.x, float(1).sub(q.x)), min(q.y, float(1).sub(q.y)));
+            const cap = mix(12, 1.1, smoothstep(.12, .42, rough)); hitC.assign(hc.mul(min(1, cap.div(luminance(hc).add(1e-4))))); // rough metal: stop single bright hits showing as specks
+            hitW.assign(smoothstep(-.05, .2, facing).mul(smoothstep(0, .05, edge)).mul(smoothstep(.72, .45, rough)).mul(smoothstep(1.7, 1.1, hi)).mul(a.a));
+          });
+        });
+        const so = mix(float(1), saturate(ao.mul(1.15)), smoothstep(.06, .5, rough));
+        spec.assign(mix(spec.mul(so), hitC.mul(F), hitW.mul(U.ssr)));
+        const l = luminance(diffuse), albedoish = diffuse.div(l.add(.02)).min(3);
+        col.assign(diffuse.mul(ao).add(spec).add(bounce.mul(k * 1.15).mul(U.gi).mul(mix(albedoish.mul(l.add(.03).min(.6)), F.mul(.5), saturate(luminance(F).mul(1.4))))));
+      });
+      const G = texture(this.glassRT.textures[0], st).toVar(), Gd = texture(this.glassRT.textures[1], st).toVar();
+      col.assign(col.mul(float(1).sub(G.a)).add(G.rgb));
+      const z = mix(select(A.a.greaterThan(.5), depth, 1000), Gd.x.div(max(Gd.w, .001)), step(.05, Gd.x));
+      const coc = clamp(z.sub(U.focus).div(z).mul(U.coc), U.maxCoc.negate(), U.maxCoc); // signed pixels
+      return vec4(min(col, 60), coc);
+    })();
+    this.pTransport = quad(transport);
+
+    // copy of the opaque image for refraction, reusing the half-res mip chain
+    const c0 = Fn(() => { const a = texture(gA, screenUV), c = texture(gC, screenUV); const v = select(a.a.greaterThan(.5), a.rgb.add(c.rgb), backdrop(S, screenUV)); return vec4(v, a.a); })();
+    this.pCopy = quad(outputStruct(c0, vec4(0)));
+
+    // --- residual lens blur ---
+    const lit = this.lit.texture, h0 = this.half.textures[0], h1 = this.half.textures[1];
+        const pre = Fn(() => {
+      const c = vec4(0).toVar(), m = vec4(0).toVar(), w = float(0).toVar();
+      for (const [x, y] of [[-.5, -.5], [.5, -.5], [-.5, .5], [.5, .5]]) { const s = texture(lit, screenUV.add(vec2(x, y).mul(px))).toVar(), k = float(1).div(luminance(s.rgb).mul(.25).add(1)); c.addAssign(vec4(s.rgb, 1).mul(k)); w.addAssign(k); m.addAssign(vec4(max(s.a.negate(), 0), max(s.a, 0), 0, 1)); }
+      return mat4(vec4(c.rgb.div(w), 1), m.mul(.25), vec4(0), vec4(0));
+    })().toVar();
+    this.pHalf = quad(outputStruct(pre.element(0), pre.element(1)));
+    const gather = Fn(() => {
+      const st = screenUV.toVar(), c = texture(lit, st).toVar(), own = abs(c.a).mul(U.residual).toVar();
+      const near = max(texture(h1, st).level(2.5).x, max(texture(h1, st).level(4).x, texture(h1, st).level(5.2).x.mul(.9))).mul(U.residual).toVar();
+      const R = max(own, near).min(U.maxCoc).toVar(), out = c.rgb.toVar();
+      If(R.greaterThan(.6), () => {
+        const tot = float(1).toVar(), n = 34, rot = ign(S, 23).mul(6.2832).toVar(), lod = log2(R.mul(1.9 / Math.sqrt(n))).sub(.6).max(0).toVar();
+        for (let i = 0; i < n; i++) {
+          const f = Math.sqrt((i + .6) / n), a = rot.add(i * 2.39996), q = st.add(vec2(cos(a), sin(a)).mul(R.mul(f)).mul(px)).toVar();
+          const s = select(lod.lessThan(.05), texture(lit, q).rgb, texture(h0, q).level(lod).rgb).toVar(), sc = texture(lit, q).a.toVar();
+          const mg = abs(sc).mul(U.residual).toVar(), size = select(sc.greaterThan(c.a.add(.5)), min(mg, own.mul(1.6).add(.3)), mg), w = smoothstep(R.mul(f).sub(R.mul(.14).add(.5)), R.mul(f).add(.5), size);
+          out.addAssign(mix(out.div(tot), s, w)); tot.addAssign(1);
+        }
+        out.divAssign(tot);
+      });
+      return vec4(min(out, 40), 1);
+    })();
+    this.pGather = quad(gather, { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor, transparent: true });
+
+    // --- film ---
+    const acc = this.accum.texture, at = (q) => texture(acc, q).rgb.mul(U.inv);
+    this.pGlow = quad(Fn(() => { const c = at(screenUV).toVar(), l = luminance(c); return vec4(min(c.mul(smoothstep(.35, 1.8, l)), 12), 1); })());
+    const film = Fn(() => {
+      const st = screenUV.toVar(), o = st.sub(.5).toVar(), r2 = dot(o, o).toVar(), ab = o.mul(r2).mul(U.aberration.mul(4));
+      const c = vec3(at(st.add(ab)).r, at(st).g, at(st.sub(ab)).b).toVar(), p = vec2(1).div(U.res).mul(.8);
+      // Sampling noise is interleaved: any 3x3 block holds an even spread of it, so averaging similar neighbours cancels it. Edges and real texture differ by more and are left alone.
+      // Specks first: a pixel may be no brighter than its second brightest neighbour. Lines survive (they have two bright neighbours), stray dots do not.
+      const e = vec2(1).div(U.res), near = [], hi = float(0).toVar(), hi2 = float(0).toVar();
+      for (let y = -1; y < 2; y++) for (let x = -1; x < 2; x++) if (x || y) { const n = at(st.add(e.mul(vec2(x, y)))).toVar(), l = luminance(n).toVar(); near.push([n, l]); hi2.assign(max(hi2, min(hi, l))); hi.assign(max(hi, l)); }
+      c.mulAssign(min(1, hi2.mul(1.04).add(.002).div(luminance(c).add(1e-5))));
+      const sum = c.toVar(), tot = float(1).toVar(), l0 = luminance(c).add(.012).toVar();
+      for (const [n, l] of near) { const w = smoothstep(U.clean, U.clean.mul(.4), l.sub(luminance(c)).abs().div(l0)); sum.addAssign(n.mul(w)); tot.addAssign(w); }
+      c.assign(sum.div(tot));
+      const blur = at(st.add(vec2(p.x, 0))).add(at(st.sub(vec2(p.x, 0)))).add(at(st.add(vec2(0, p.y)))).add(at(st.sub(vec2(0, p.y)))).mul(.25);
+      const det = c.sub(blur); c.addAssign(clamp(det.mul(U.sharpen), luminance(c).mul(-.25), luminance(c).mul(.25))); c.assign(max(c, 0));
+      const g = this.glow.texture, g1 = texture(g, st).level(1.5).rgb, g2 = texture(g, st).level(3).rgb, g3 = texture(g, st).level(4.6).rgb, g4 = texture(g, st).level(6).rgb;
+      c.addAssign(g1.mul(.3).add(g2.mul(.3)).add(g3.mul(.25)).add(g4.mul(.3)).mul(U.bloom)); c.addAssign(vec3(1, .32, .08).mul(luminance(g2)).mul(U.bloom).mul(U.halation).mul(.6));
+      c.mulAssign(U.exposure.mul(float(1).sub(U.vignette.mul(smoothstep(.08, .62, r2.mul(1.35))))));
+      // Compress the brightest channel first, keeping hue, then a filmic curve.
+      const pk = max(c.r, max(c.g, c.b)), ex = max(pk.sub(.35), 0); c.divAssign(sqrt(float(1).add(ex.mul(ex).mul(.7).div(ex.add(.5)))));
+      const curve = (x) => float(1).sub(exp(pow(x, 1.12).mul(-1.32)));
+      const top = max(c.r, max(c.g, c.b)).add(1e-5).toVar(), each = vec3(1).sub(exp(pow(max(c, 1e-6), vec3(1.12)).mul(-1.32))), t = saturate(mix(each, c.div(top).mul(curve(top)), .5)).toVar(), y = luminance(t);
+      t.assign(max(mix(vec3(y), t, U.saturation), 0));
+      const s = select(t.lessThan(.0031308), t.mul(12.92), pow(t, vec3(1 / 2.4)).mul(1.055).sub(.055)).toVar();
+      s.assign(mix(s, s.mul(s).mul(float(3).sub(s.mul(2))), U.contrast.sub(1)));
+      const h = fract(sin(dot(screenCoordinate.xy.add(S.seed.mul(1.37)), vec2(12.9898, 78.233))).mul(43758.5453)), h2 = fract(sin(dot(screenCoordinate.xy.add(S.seed.mul(2.11)), vec2(39.3468, 11.135))).mul(24634.6345));
+      s.addAssign(h.add(h2).sub(1).mul(U.grain).mul(mix(1, .35, luminance(s))));
+      return vec4(s.mul(U.fade), 1);
+    })();
+    this.pFilm = quad(film);
+
+    // --- helper materials ---
+    this.shadowMat = new THREE.NodeMaterial(); this.shadowMat.blending = THREE.NoBlending; this.shadowMat.lights = false; this.shadowMat.side = THREE.DoubleSide; this.shadowMat.fragmentNode = vec4(length(positionWorld.sub(cameraPosition)), 0, 0, 1);
+    this.depthMat = new THREE.NodeMaterial(); this.depthMat.blending = THREE.NoBlending; this.depthMat.lights = false; this.depthMat.side = THREE.DoubleSide; this.depthMat.polygonOffset = true; this.depthMat.polygonOffsetFactor = .5; this.depthMat.polygonOffsetUnits = 4; this.depthMat.fragmentNode = outputStruct(vec4(0), vec4(0), vec4(0));
+    this.backMat = new THREE.NodeMaterial(); this.backMat.blending = THREE.NoBlending; this.backMat.lights = false; this.backMat.side = THREE.BackSide; this.backMat.fragmentNode = vec4(normalize(normalWorldGeometry).negate(), cameraViewMatrix.mul(vec4(positionWorld, 1)).z.negate());
+    this.shadowCam = new THREE.PerspectiveCamera(30, 1, 1, 60); this.shadowCam.layers.set(LAYER.caster);
+  }
+  setSize(w = 540, h = 960) {
+    this.width = w; this.height = h; this.renderer.setSize(w, h, false);
+    const a = Math.max(8, Math.round(w * this.scale / 2) * 2), b = Math.max(8, Math.round(h * this.scale / 2) * 2);
+    for (const t of [this.g, this.glassRT, this.backRT, this.lit]) t.setSize(a, b);
+    this.half.setSize(a / 2, b / 2); this.accum.setSize(w, h); this.outRT?.setSize(w, h); this.glow.setSize(Math.ceil(w / 2), Math.ceil(h / 2));
+    this.u.res.value.set(a, b); this.u.out.value.set(w, h); this.S.aspect.value = w / h; this.camera.aspect = w / h; this.dirty();
+  }
+  dirty() { this.index = 0; }
+  setLight(desc) { this.light = desc; }
+
+  add(obj) { // register an object: sort meshes into layers
+    obj.traverse((m) => {
+      if (!m.isMesh) return; const d = m.material.userData;
+      if (d.glass) { m.layers.set(LAYER.glass); if (d.solid) m.layers.enable(4); this.hasGlass = true; if (d.solid) this.hasSolid = true; if (d.solid || m.userData.shadow) m.layers.enable(LAYER.caster); }
+      else if (!d.decal && !d.floor && m.userData.shadow !== false) m.layers.enable(LAYER.caster);
+      if (!d.glass && !d.decal) m.layers.enable(5);
+      if (d.decal) m.renderOrder = 2;
+      m.frustumCulled = false;
+    });
+    this.scene.add(obj); return obj;
+  }
+  placeCamera(lx = 0, ly = 0, jx = 0, jy = 0) {
+    const v = this.view, c = this.camera, az = v.az * Math.PI / 180, el = v.el * Math.PI / 180;
+    c.fov = v.fov; const dir = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
+    // vertical fov is defined for a square crop so framing survives any aspect ratio
+    const half = Math.tan(v.fov * Math.PI / 360), asp = this.width / this.height, hy = asp < 1 ? half / asp * Math.min(1, asp * 1.55) : half, hx = hy * asp;
+    c.position.copy(v.target).addScaledVector(dir, v.dist); c.up.set(0, 1, 0); if (Math.abs(v.el) > 89) c.up.set(Math.sin(az), 0, -Math.cos(az)).multiplyScalar(-Math.sign(v.el)); c.lookAt(v.target); c.rotateZ((v.roll || 0) * Math.PI / 180); c.updateMatrixWorld(true);
+    const right = new THREE.Vector3().setFromMatrixColumn(c.matrixWorld, 0), up = new THREE.Vector3().setFromMatrixColumn(c.matrixWorld, 1), fwd = new THREE.Vector3().setFromMatrixColumn(c.matrixWorld, 2).negate();
+    if (v.shift) c.position.addScaledVector(right, -v.shift[0] * v.dist * hx * 2).addScaledVector(up, -v.shift[1] * v.dist * hy * 2);
+    let f = v.dist; if (v.focus != null) f = typeof v.focus === 'number' ? v.focus : Math.max(.3, new THREE.Vector3().copy(v.focus).sub(c.position).dot(fwd));
+    const A = v.fstop > 0 ? .11 / v.fstop : 0; // lens radius in scene units
+    c.position.addScaledVector(right, lx * A).addScaledVector(up, ly * A); c.updateMatrixWorld(true);
+    const n = .1, r = this.u.res.value, l = (x, s) => (x + s) * n; // shear so the focal plane stays registered
+    const ox = -lx * A / f + 2 * hx * jx / r.x, oy = -ly * A / f + 2 * hy * jy / r.y;
+    c.projectionMatrix.makePerspective(l(-hx, ox), l(hx, ox), l(hy, oy), l(-hy, oy), n, 60, c.coordinateSystem, c.reversedDepth); c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
+    c.matrixWorldInverse.copy(c.matrixWorld).invert();
+    const e = c.projectionMatrix.elements, U = this.u; U.p00.value = e[0]; U.p11.value = e[5]; U.p02.value = e[8]; U.p12.value = e[9]; U.cam.value.copy(c.matrixWorldInverse);
+    U.focus.value = f; U.coc.value = A / f / (2 * hy) * r.y; U.maxCoc.value = r.y * .06; this.focusDistance = f;
+  }
+  shadows(i, N) {
+    const lights = this.compiled.lights, sc = this.shadowCam, r = this.renderer;
+    for (let k = 0; k < 2; k++) {
+      const L = lights[k], s = this.S.shadow[k]; if (!L || L.power <= 0) { s.on.value = 0; continue; } s.on.value = 1;
+      const a = N > 1 ? halton(i + 1, 5) - .5 : 0, b = N > 1 ? halton(i + 1, 7) - .5 : 0, size = Math.sqrt(L.w * L.h);
+      sc.position.copy(L.pos).addScaledVector(L.right, a * L.w * .92).addScaledVector(L.up, b * L.h * .92); const d = sc.position.distanceTo(L.target);
+      sc.up.set(0, 1, 0); if (Math.abs(sc.position.x - L.target.x) + Math.abs(sc.position.z - L.target.z) < .01) sc.up.set(0, 0, 1);
+      sc.lookAt(L.target); const half = Math.atan(this.radius / d); sc.fov = half * 360 / Math.PI; sc.near = Math.max(.1, d - this.radius * 2.2); sc.far = d + this.radius * 3; sc.updateProjectionMatrix(); sc.updateMatrixWorld(true);
+      s.mat.value.multiplyMatrices(sc.projectionMatrix, sc.matrixWorldInverse); s.eye.value.copy(sc.position); s.texel.value = .5 / Math.tan(half); s.radius.value = Math.max(.02, size * .5 * (N > 1 ? 1.25 / Math.sqrt(N) : 1));
+      r.setRenderTarget(s.rt); r.setClearColor(0xffffff, 1); this.scene.overrideMaterial = this.shadowMat; r.setClearColor(new THREE.Color(100, 100, 100), 1); r.render(this.scene, sc); this.scene.overrideMaterial = null;
+    }
+  }
+  gbuffer() {
+    const r = this.renderer, c = this.camera;
+    r.setClearColor(0x000000, 0);
+    // depth first, so the expensive surface shader runs once per visible pixel
+    r.setRenderTarget(this.g);
+    if (this.prepass !== false) { c.layers.set(5); this.scene.overrideMaterial = this.depthMat; r.render(this.scene, c); this.scene.overrideMaterial = null; r.autoClear = false; }
+    c.layers.set(LAYER.solid); r.render(this.scene, c); r.autoClear = true;
+  }
+  // Render sub-frame i of N. `onTime` lets the reel move the scene inside the shutter interval.
+  subframe(i, N) {
+    const r = this.renderer, U = this.u, S = this.S, c = this.camera;
+    let lx = 0, ly = 0, jx = 0, jy = 0;
+    if (N > 1) { const q = Math.sqrt((i + .5) / N), a = i * 2.399963 + (this.rot || 0); lx = q * Math.cos(a); ly = q * Math.sin(a); jx = halton(i + 1, 2) - .5; jy = halton(i + 1, 3) - .5; }
+    S.seed.value = N > 1 ? i + (this.frame || 0) * 7 : 0; S.noise.value = N > 1 ? 1 : (this.liveNoise ?? .0) || 1;
+    this.placeCamera(lx, ly, jx, jy); U.residual.value = N > 1 ? 1.05 / Math.sqrt(N) : 1;
+    this.compiled = compileLighting(this.light, S, U, this.view.az); this.scene.updateMatrixWorld(true);
+    this.shadows(i, N);
+    this.gbuffer();
+    if (this.hasGlass) {
+      r.setRenderTarget(this.half); this.pCopy.render(r);
+      if (this.hasSolid) { c.layers.set(4); this.scene.overrideMaterial = this.backMat; r.setRenderTarget(this.backRT); r.render(this.scene, c); this.scene.overrideMaterial = null; }
+      c.layers.set(LAYER.glass); r.setRenderTarget(this.glassRT); r.render(this.scene, c);
+    } else if (!this.glassClear) { c.layers.set(7); r.setRenderTarget(this.glassRT); r.render(this.scene, c); this.glassClear = true; }
+    r.setRenderTarget(this.lit); this.pTransport.render(r);
+    r.setRenderTarget(this.half); this.pHalf.render(r);
+    r.autoClear = i === 0; r.setRenderTarget(this.accum); this.pGather.render(r); r.autoClear = true;
+  }
+  develop(n) { const r = this.renderer; this.u.inv.value = 1 / n; this.u.clean.value = Math.min(.45, .5 / Math.sqrt(n)); r.setRenderTarget(this.glow); this.pGlow.render(r); r.setRenderTarget(this.outRT); this.pFilm.render(r); }
+  // Offline frame: N sub-frames spread over the shutter.
+  frameAt(t, { samples = 16, shutter = 1 / 60, update } = {}) {
+    this.rot = this.frame * 1.1; for (let i = 0; i < samples; i++) { update?.(t + shutter * ((i * .61803 + .5) % 1 - .5)); this.subframe(i, samples); } this.develop(samples);
+  }
+  // Live: one sub-frame while things move, then keep refining when still.
+  live(moving, target = 48) {
+    if (moving) this.index = 0;
+    if (this.index === 0) { this.rot = 0; this.subframe(0, 1); this.develop(1); this.index = 1; return; }
+    if (this.index > target) return; if (this.index === 1) { this.pending = true; }
+    const i = this.index - 1; this.subframe(i, target); if (i > 10 || i === target - 1) this.develop(i + 1); this.index++;
+  }
+}

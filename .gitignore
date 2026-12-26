@@ -1,0 +1,8 @@
+node_modules/
+out/
+apps/web/dist/
+*.frames/
+*.mp4
+!docs/*.mp4
+.DS_Store
+.env*

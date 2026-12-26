@@ -1,0 +1,421 @@
+{
+ "fps": 24,
+ "objects": [
+  "mridangam",
+  "thavil",
+  "nadaswaram",
+  "tabla",
+  "veena",
+  "yazh",
+  "parai",
+  "ensemble"
+ ],
+ "light": {
+  "preset": "signature",
+  "backdrop": "black"
+ },
+ "camera": {
+  "fov": 22,
+  "fstop": 2.4
+ },
+ "shots": [
+  {
+   "use": "mridangam",
+   "dur": 1.5,
+   "ease": "out",
+   "from": {
+    "az": 88,
+    "el": 10,
+    "dist": 3.9,
+    "target": [
+     1.1,
+     0,
+     -0.2
+    ],
+    "fstop": 1.8
+   },
+   "to": {
+    "az": 70,
+    "el": 14,
+    "dist": 4.6
+   },
+   "focus": "Tala computer",
+   "spin": [
+    -40,
+    0
+   ],
+   "light": {
+    "backdrop": "black"
+   },
+   "dark": [
+    1.1,
+    -0.1
+   ]
+  },
+  {
+   "use": "mridangam",
+   "dur": 1.8,
+   "from": {
+    "az": 30,
+    "el": 18,
+    "dist": 10.2,
+    "roll": -14,
+    "shift": [
+     0,
+     0.05
+    ]
+   },
+   "to": {
+    "az": 52,
+    "el": 14,
+    "dist": 11.2,
+    "roll": -16
+   },
+   "title": "மிருதங்கம்",
+   "sub": "mridangam. leather waist, tala computer",
+   "light": {
+    "backdrop": "black"
+   },
+   "titleY": 0.8,
+   "dark": [
+    -0.2,
+    0.35
+   ],
+   "home": 60
+  },
+  {
+   "use": "thavil",
+   "dur": 1.2,
+   "from": {
+    "az": 104,
+    "el": 10,
+    "dist": 4.1,
+    "target": [
+     1.1,
+     0.12,
+     0
+    ],
+    "fstop": 1.8
+   },
+   "to": {
+    "az": 84,
+    "el": 12,
+    "dist": 4.7
+   },
+   "focus": "Meter bridge",
+   "light": {
+    "backdrop": "black"
+   },
+   "dark": [
+    0.9,
+    -0.2
+   ]
+  },
+  {
+   "use": "thavil",
+   "dur": 1.7,
+   "from": {
+    "az": 34,
+    "el": 20,
+    "dist": 9.8,
+    "shift": [
+     0,
+     0.06
+    ]
+   },
+   "to": {
+    "az": 58,
+    "el": 14,
+    "dist": 10.6
+   },
+   "title": "தவில்",
+   "sub": "thavil. one needle for each hand",
+   "light": {
+    "backdrop": "black"
+   },
+   "titleY": 0.8,
+   "dark": [
+    -0.1,
+    0.3
+   ],
+   "home": 70
+  },
+  {
+   "use": "nadaswaram",
+   "dur": 1.5,
+   "ease": "inOut",
+   "from": {
+    "az": 20,
+    "el": -4,
+    "dist": 4.6,
+    "roll": 10,
+    "target": [
+     0,
+     -1.6,
+     0
+    ],
+    "fstop": 2.8
+   },
+   "to": {
+    "az": -4,
+    "el": 8,
+    "dist": 4.6,
+    "target": [
+     0,
+     0.45,
+     0
+    ]
+   },
+   "focus": [
+    0,
+    -1.4,
+    0.4
+   ],
+   "focusTo": "Finger holes",
+   "rack": [
+    0.2,
+    0.7
+   ],
+   "light": {
+    "backdrop": "black",
+    "exposure": 1.35
+   },
+   "dark": [
+    0.8,
+    -0.2
+   ]
+  },
+  {
+   "use": "nadaswaram",
+   "dur": 1.7,
+   "from": {
+    "az": -34,
+    "el": 4,
+    "dist": 11.8,
+    "roll": 18,
+    "shift": [
+     0.02,
+     0.1
+    ]
+   },
+   "to": {
+    "az": -8,
+    "el": -4,
+    "dist": 12.4,
+    "roll": 14
+   },
+   "title": "நாதஸ்வரம்",
+   "sub": "nadaswaram. every note lights up",
+   "light": {
+    "backdrop": "black",
+    "exposure": 1.35
+   },
+   "titleY": 0.8,
+   "dark": [
+    -0.3,
+    -0.75
+   ],
+   "home": 10
+  },
+  {
+   "use": "tabla",
+   "dur": 2.2,
+   "ease": "out",
+   "from": {
+    "az": -34,
+    "el": 40,
+    "dist": 8.4,
+    "fstop": 2.2,
+    "shift": [
+     0,
+     0.06
+    ]
+   },
+   "to": {
+    "az": -14,
+    "el": 28,
+    "dist": 11.6
+   },
+   "spin": [
+    -30,
+    0
+   ],
+   "title": "தபலா",
+   "sub": "tabla. two drums, one dock",
+   "light": {
+    "backdrop": "graphite"
+   },
+   "titleY": 0.8,
+   "dark": [
+    1,
+    -0.2
+   ]
+  },
+  {
+   "use": "veena",
+   "dur": 1.4,
+   "ease": "inOut",
+   "from": {
+    "az": -30,
+    "el": 16,
+    "dist": 4.4,
+    "roll": -24,
+    "target": [
+     0,
+     1.2,
+     0
+    ],
+    "fstop": 2.8
+   },
+   "to": {
+    "az": -18,
+    "el": 12,
+    "dist": 4.6,
+    "target": [
+     0,
+     -1.2,
+     0
+    ]
+   },
+   "focus": [
+    0,
+    1,
+    0.1
+   ],
+   "focusTo": "Raga display",
+   "rack": [
+    0,
+    1
+   ],
+   "light": {
+    "backdrop": "black",
+    "exposure": 1.35
+   },
+   "dark": [
+    0.1,
+    -0.95
+   ]
+  },
+  {
+   "use": "veena",
+   "dur": 1.7,
+   "from": {
+    "az": -36,
+    "el": 12,
+    "dist": 11.8,
+    "roll": -20,
+    "target": [
+     0,
+     0.15,
+     0
+    ],
+    "shift": [
+     0.03,
+     0.1
+    ]
+   },
+   "to": {
+    "az": -10,
+    "el": 8,
+    "dist": 12.4,
+    "roll": -17
+   },
+   "title": "வீணை",
+   "sub": "veena. twenty four frets, one yali",
+   "light": {
+    "backdrop": "black",
+    "exposure": 1.35
+   },
+   "titleY": 0.8,
+   "dark": [
+    -0.35,
+    -0.95
+   ],
+   "home": 5
+  },
+  {
+   "use": "yazh",
+   "dur": 1.8,
+   "from": {
+    "az": -40,
+    "el": 12,
+    "dist": 10.4,
+    "shift": [
+     0,
+     0.08
+    ]
+   },
+   "to": {
+    "az": 0,
+    "el": 6,
+    "dist": 11.2
+   },
+   "title": "யாழ்",
+   "sub": "yazh. the lost harp",
+   "light": {
+    "preset": "packshot",
+    "backdrop": "mist"
+   },
+   "ink": "#141416",
+   "titleY": 0.8
+  },
+  {
+   "use": "parai",
+   "dur": 1.8,
+   "from": {
+    "az": -46,
+    "el": 14,
+    "dist": 9,
+    "shift": [
+     0,
+     0.07
+    ]
+   },
+   "to": {
+    "az": -14,
+    "el": 6,
+    "dist": 10
+   },
+   "title": "பறை",
+   "sub": "parai. one of the oldest of them all",
+   "light": {
+    "backdrop": "black"
+   },
+   "titleY": 0.8,
+   "dark": [
+    0.8,
+    -0.45
+   ],
+   "home": 10
+  },
+  {
+   "use": "ensemble",
+   "dur": 2.4,
+   "ease": "out",
+   "from": {
+    "az": -18,
+    "el": 10,
+    "dist": 13.6,
+    "fstop": 5,
+    "shift": [
+     0,
+     0.02
+    ]
+   },
+   "to": {
+    "az": 0,
+    "el": 8,
+    "dist": 15
+   },
+   "light": {
+    "backdrop": "black",
+    "exposure": 1.6
+   },
+   "fadeOut": 0.25,
+   "dark": [
+    1.2,
+    -0.4
+   ]
+  }
+ ]
+}

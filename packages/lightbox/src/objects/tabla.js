@@ -1,0 +1,27 @@
+// தபலா / Tabla. The hand-drum pair of Hindustani music, at home in Tamil film orchestras and bhajans: a small tuned
+// dayan and a deep round bayan, each on a cloth ring. Here the rings are hot soft-touch seats in one shared dock.
+import { solid, lathe, roundRect, circle, merge, at, mesh, group } from '../engine/kit.js';
+import { hardware, profileOf, strapOn, explodeWith, AMBER } from './hardware.js';
+
+export default function tabla({ M, THREE, options = {} }) {
+  const K = hardware(M), { mats } = K, g = group('Tabla'), parts = {}, ex = [], add = (n, o, d, a) => { o.name = n; g.add(o); parts[n] = o; o.userData.anchor = a; ex.push([o, d, o.position.clone()]); return o; }, stand = (o) => { o.rotation.x = -Math.PI / 2; return o; }; // z becomes up
+  const seat = M.look('rubber', { color: '#f2450f', roughness: .58, grain: .9, wear: .4 });
+  const drum = (R, H, skin, fins, offset) => { // R(z) from 0 to H
+    const d = group(''), r = R(H); d.add(mesh(K.sleeve(R, .1, H - .3), skin), mesh(K.sleeve(R, H - .28, H - .04), skin === mats.alloy ? mats.leather : mats.alloy), mesh(K.sleeve(R, .06, H - .05, -.03), mats.dark), mesh(at(solid(circle(R(.1) - .02, 96), { h: .03, bevel: .01 }), 0, 0, .06), mats.dark), mesh(at(K.ring(R(H - .29) + .006, .016, .03, .004), 0, 0, H - .29), mats.trim));
+    const S = []; for (let i = 0; i < fins; i++) { const a = i / fins * 6.2832; S.push(strapOn(R, .34, H - .36, a, a + (i % 2 ? .07 : -.07), .02, .012, .0025, 24)); } d.add(mesh(merge(S), skin === mats.alloy ? mats.key : mats.trim));
+    d.add(mesh(at(K.knurl(r + .06, .13), 0, 0, H), mats.graphite), mesh(at(K.ring(r + .066, .024, .05, .008), 0, 0, H + .076), mats.trim)); const halo = K.lamp(at(K.ring(r + .05, .012, .02, .004), 0, 0, H - .075), AMBER, 2.2); d.add(halo.mesh);
+    d.add(mesh(lathe([[r + .04, H + .04], [r + .034, H + .1, .024], [r * .4, H + .094, .01], [.0004, H + .094]], { seg: 200, bevelSeg: 8 }), mats.pad)); const rec = K.record(r * (offset ? .44 : .5)); rec.position.set(offset, 0, H + .088); d.add(rec); // the bayan's black spot sits off centre, as it should
+    d.halo = halo; d.top = H; return d; };
+  const rd = profileOf([[0, .5], [.3, .64], [.8, .62], [1.5, .5]]), rb = profileOf([[0, .3], [.25, .68], [.7, .9], [1.05, .9], [1.36, .8]]);
+  const D = drum(rd, 1.5, mats.alloy, 22, 0), B = drum(rb, 1.36, mats.graphite, 0 + 26, .2); D.add(K.arc('தபலா', rd(1.5) * .8, -Math.PI / 2 + 3.1416, 1.594, { size: .062, weight: 700, spacing: 0 }));
+  const xD = .84, xB = -.74, base = -1.0; stand(D).position.set(xD, base + .1, 0); stand(B).position.set(xB, base + .1, 0); add('Dayan', D, [0, .9, 0], [0, 0, 1.6]); add('Bayan', B, [0, .9, 0], [0, 0, 1.45]);
+  // tuning rollers on the dayan, one live
+  const T = group('Rollers'); for (let i = 0; i < 8; i++) { const a = (i + .35) / 8 * 6.2832, z = .92, r = rd(z), p = group('', mesh(K.knurl(.045, .15, { pitch: .02, d: .0055 }), i === 6 ? mats.orange : mats.trim), mesh(at(solid(circle(.03, 32), { h: .19, bevel: .006, back: .006 }), 0, 0, -.095), mats.dark)); p.position.set((r - .012) * Math.cos(a), (r - .012) * Math.sin(a), z); p.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(-Math.sin(a), Math.cos(a), 0)); T.add(p); } D.add(T);
+  // dock: a flat slab with two seats and a control strip along the front edge
+  const W = 3.5, dp = 2.06, dh = .24, dock = group('', mesh(solid(roundRect(W, dp, .34, 0, 0, 22), { h: dh, bevel: .045, back: .03, seg: 8 }), mats.alloy), mesh(at(solid(roundRect(W - .08, dp - .08, .3, 0, 0, 22), { h: .05, bevel: .01 }), 0, 0, -.045), mats.key)); stand(dock).position.set(0, base - .12, .12);
+  for (const [x, r] of [[xD, .6], [xB, .63]]) dock.add(mesh(at(lathe([[r + .06, 0], [r + .06, .1, .045], [r - .1, .1, .045], [r - .14, 0]], { seg: 200, bevelSeg: 8 }), x, .12, dh - .01), seat), mesh(at(K.ring(r + .078, .02, .03, .006), x, .12, dh), mats.trim)); add('Dock', dock, [0, -.5, 0], [0, -.9, dh]);
+  const P = group('Controls'), syl = ['தா', 'தின்', 'தின்', 'தா', 'நா', 'தி', 'ரெ', 'கி'], ui = K.oled(.86, .2, (c, w, h, t) => { const b = t * 3.2, i = Math.floor(b) % 8, f = b % 1; K.text(c, syl[i], 9, 28, 23, { weight: 700 }); for (let k = 0; k < 16; k++) { const on = k === Math.floor(b) % 16; c.fillStyle = on ? '#ff5a1f' : k % 4 ? '#3a3c41' : '#e6e8ec'; const H = 6 + 14 * Math.abs(Math.sin(k * 2.3 + 1)) * (on ? 1 : .7); c.fillRect(76 + k * 5.6, h / 2 - H / 2, 3, H); } }, { r: .07 }); ui.position.set(-.1, -.86, dh - .006); P.add(ui);
+  for (let i = 0; i < 4; i++) { const k = K.key(.15, .12, i ? mats.pad : mats.orange, .05); k.position.set(-1.32 + i * .18, -.86, dh - .008); P.add(k); } const kn = K.knob(.085, { h: .1 }), kn2 = K.knob(.085, { h: .1 }), tg = K.stick(.04); kn.position.set(.56, -.86, dh); kn2.position.set(.82, -.86, dh); tg.position.set(1.14, -.86, dh); tg.rotation.y = .3; P.add(kn, kn2, tg, K.legend('TB—16', 1.4, -.86, dh, { size: .05 })); dock.add(P); parts.Controls = P; P.userData.anchor = [-.1, -.86, dh];
+  g.position.y = -.02; const root = group('', g), pull = explodeWith(ex);
+  return { group: root, parts, radius: 2.2, focus: [0, -.4, .9], pose: { rx: 0, ry: 0, rz: 0 }, update(t, p = {}, hold = t) { pull(p.explode); ui.paint(hold); const b = t * 3.2, i = Math.floor(b), e = Math.exp(-(b % 1) * 4); D.halo.level(.25 + e * (i % 3 ? 1 : .2)); B.halo.level(.25 + e * (i % 3 ? .1 : 1)); kn.rotation.z = Math.sin(t) * .7; kn2.rotation.z = Math.cos(t * .8) * .7; tg.rotation.y = .3 * Math.cos(t * 1.1); } };
+}

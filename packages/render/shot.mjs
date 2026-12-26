@@ -1,0 +1,11 @@
+// node packages/render/shot.mjs <object> <out.jpg> '<json: {shot, light, options, t, samples, w, h, scale}>'
+import { createRequire } from 'module'; import { build } from 'esbuild'; import http from 'http'; import fs from 'fs'; const require = createRequire(import.meta.url); const { chromium } = require('playwright');
+const [, , object, out, j = '{}'] = process.argv, o = { t: 0, samples: 12, w: 720, h: 1280, scale: 1, ...JSON.parse(j[0] === '@' ? fs.readFileSync(j.slice(1), 'utf8') : j) };
+const r = await build({ entryPoints: ['packages/lightbox/src/headless.js'], bundle: true, write: false, format: 'esm', minify: false, target: 'esnext', loader: { '.woff2': 'dataurl' }, logLevel: 'error' });
+const js = r.outputFiles[0].text, srv = http.createServer((q, s) => { if (q.url === '/a.js') { s.setHeader('content-type', 'text/javascript'); s.end(js); } else { s.setHeader('content-type', 'text/html'); s.end('<!doctype html><body><script type=module src=/a.js></script>'); } }).listen(0); const port = srv.address().port;
+const b = await chromium.launch({ args: ['--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--enable-features=Vulkan', '--ignore-gpu-blocklist', '--disable-gpu-watchdog', '--enable-dawn-features=disable_robustness,skip_validation,allow_unsafe_apis'] }), p = await b.newPage(); let n = 0;
+p.on('console', (m) => { if (n++ < 14 && !/DevTools/.test(m.text())) console.log('[' + m.type() + ']', m.text().slice(0, 1500)); }); p.on('pageerror', (e) => console.log('ERR', e.stack?.slice(0, 1500)));
+await p.goto(`http://localhost:${port}/`); await p.waitForFunction(() => window.ready, null, { timeout: 60000 }); let t0 = Date.now();
+const shots = o.shots || [o.shot || {}]; await p.evaluate((a) => lightbox.setup(a), { object: object.split(','), options: o.options, spec: { light: o.light || 'signature', shots: shots.map((s) => ({ dur: 1, use: object.split(',')[0], ...s })) }, width: o.w, height: o.h, scale: o.scale }); console.log('setup', Date.now() - t0);
+for (let i = 0; i < shots.length; i++) { t0 = Date.now(); const d = await p.evaluate(([t, a]) => lightbox.frame(t, a), [i + o.t, { samples: o.samples, quality: .95 }]); const f = shots.length > 1 ? out.replace(/(\.\w+)$/, `_${i}$1`) : out; fs.writeFileSync(f, Buffer.from(d, 'base64')); console.log(f, Date.now() - t0, 'ms'); }
+await b.close(); srv.close();
