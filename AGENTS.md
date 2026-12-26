@@ -6,10 +6,11 @@ Read this before you change anything. People have `CONTRIBUTING.md`. Only here t
 
     npm ci                 install
     npm run dev            http://localhost:4173, rebuilds on save
-    npm run check          build, open the page at two widths, render every instrument (about 2 minutes)
+    npm run check          build, open the page at two widths, render every instrument and finish (about 4 minutes)
     npm run shot -- tabla out/a.jpg '{"samples":6,"light":{"backdrop":"black"},"shot":{"from":{"az":-18,"el":27,"dist":11}}}'
     npm run reel -- reels/tamil-instruments.json out/board.jpg --sheet     one still per shot, always do this before a full render
     npm run example -- out/k.jpg "still=16"     the engine folder on its own, lighting an ordinary three.js kettle
+    npm run looks -- out/looks wax,silk '{"az":150}'     finishes on a test shape, or all of them with no names
     npm run screens        photograph the built page into docs/screens
     npm run stills         render docs/stills (slow)
 

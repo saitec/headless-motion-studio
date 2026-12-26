@@ -89,6 +89,7 @@ There are three ways, from easiest to best.
 - **Light that moves when you turn.** The rig slides round as you leave the front, so no two angles are lit the same.
 - **Colour that spills.** An orange ring tints the metal beside it.
 - **Grain, smudges and worn edges.** Clean surfaces look fake.
+- **Finishes with a story.** Wax that glows, rust that starts at edges, water drops, cut gems. [All of them are here](docs/realism-coverage.md).
 - **A real lens.** Each frame is many small frames with the lens moved a little, so blur behaves like a camera's.
 
 ## Using the look somewhere else
@@ -151,4 +152,4 @@ Read [AGENTS.md](AGENTS.md) first. It's under a page: the commands, where things
 
 ## Credit
 
-The light was studied from Fabian Albert's lovely [camera study](https://demos.eleveight.studio/camera). No code, model or design was copied from it. Everything else by other people is listed in [THIRD-PARTY.md](THIRD-PARTY.md).
+The light was studied from Fabian Albert's lovely [camera study](https://demos.eleveight.studio/camera). No code, model or design was copied from it. Many finishes adapt ideas from [GLSL Studies](https://github.com/gokayfem/glsl-studies) by Gökay Aydoğan. Everything else by other people is listed in [THIRD-PARTY.md](THIRD-PARTY.md).

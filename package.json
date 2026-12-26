@@ -11,7 +11,8 @@
     "stills": "node packages/checks/stills.mjs",
     "reel": "node packages/render/render.mjs",
     "shot": "node packages/render/shot.mjs",
-    "example": "node packages/render/example.mjs"
+    "example": "node packages/render/example.mjs",
+    "looks": "node packages/render/looks.mjs"
   },
   "license": "UNLICENSED",
   "dependencies": {

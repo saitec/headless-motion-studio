@@ -5,7 +5,7 @@
 import * as THREE from 'three/webgpu';
 import { Fn, float, vec2, vec3, vec4, uniform, uniformArray, dot, normalize, max, min, mix, pow, abs, smoothstep, length, sqrt, exp, select, clamp, saturate, texture, floor, fract, sin, cos,
   screenUV, screenCoordinate, positionWorld, cameraPosition, normalWorldGeometry, cameraViewMatrix, reflect, Loop, If, Break, outputStruct, property, luminance, log2, step, mat3, mat4, textureSize, int, cross, uv } from 'three/tsl';
-import { createStudioUniforms, backdrop, ign, MAX_LIGHTS } from './studio.js';
+import { createStudioUniforms, backdrop, ign, MAX_LIGHTS, makeShadow, flagTerm, softboxDiffuse } from './studio.js';
 import { octDecode, unpack3, LAYER } from './materials.js';
 import { compileLighting } from './lighting.js';
 
@@ -22,7 +22,7 @@ export class Studio {
     this.view = { az: 30, el: 15, roll: 0, dist: 7, fov: 24, target: new THREE.Vector3(), focus: null, fstop: 2.8 };
     this.light = null; this.scale = scale; this.samples = 1; this.index = 0; this.sum = 0;
     const u = (v, t) => uniform(v, t);
-    this.u = { focus: u(7), coc: u(0), maxCoc: u(60), residual: u(1), clean: u(.2), res: u(new THREE.Vector2(1, 1)), p00: u(1), p11: u(1), p02: u(0), p12: u(0), cam: u(new THREE.Matrix4()), exposure: u(1), inv: u(1), bloom: u(.05), vignette: u(.32), grain: u(.018), aberration: u(.0009), giRadius: u(.55), gi: u(1), ssr: u(1), out: u(new THREE.Vector2(1, 1)), sharpen: u(.18), fade: u(1), pathA: u(new THREE.Matrix4()), pathB: u(new THREE.Matrix4()), halation: u(.35), saturation: u(1.04), contrast: u(1.16) };
+    this.panes = []; this.u = { focus: u(7), coc: u(0), maxCoc: u(60), residual: u(1), clean: u(.2), res: u(new THREE.Vector2(1, 1)), p00: u(1), p11: u(1), p02: u(0), p12: u(0), cam: u(new THREE.Matrix4()), camW: u(new THREE.Matrix4()), exposure: u(1), inv: u(1), bloom: u(.05), vignette: u(.32), grain: u(.018), aberration: u(.0009), giRadius: u(.55), gi: u(1), ssr: u(1), out: u(new THREE.Vector2(1, 1)), sharpen: u(.18), fade: u(1), pathA: u(new THREE.Matrix4()), pathB: u(new THREE.Matrix4()), halation: u(.35), saturation: u(1.04), contrast: u(1.16) };
     this.transmitted = { depth: null, color: null, back: null, p00: this.u.p00, p11: this.u.p11 };
     this.outRT = offscreen ? new THREE.RenderTarget(4, 4, { depthBuffer: false, type: THREE.UnsignedByteType }) : null; this.targets(); this.passes(); this.setSize(width, height);
     this.radius = 1.7; this.offscreen = offscreen;
@@ -45,6 +45,7 @@ export class Studio {
     const vuv = (p) => vec2(p.x.mul(U.p00).div(p.z.negate()).sub(U.p02).mul(.5).add(.5), float(.5).sub(p.y.mul(U.p11).div(p.z.negate()).sub(U.p12).mul(.5)));
     const toView = (n) => cameraToView.mul(vec4(n, 0)).xyz, cameraToView = U.cam;
 
+    const hazeKey = makeShadow(S, 0), hazeRim = makeShadow(S, 1);
     // --- bounce light, contact shade and reflections between parts ---
     const transport = Fn(() => {
       const st = screenUV.toVar(), A = texture(gA, st).toVar(), B = texture(gB, st).toVar(), C = texture(gC, st).toVar(), bg = backdrop(S, st).toVar();
@@ -95,6 +96,12 @@ export class Studio {
       });
       const G = texture(this.glassRT.textures[0], st).toVar(), Gd = texture(this.glassRT.textures[1], st).toVar();
       col.assign(col.mul(float(1).sub(G.a)).add(G.rgb));
+      If(S.haze.greaterThan(0), () => { // smoke: one point along each line of sight per sub-frame, lit by every lamp and shadowed by the object, so beams appear
+        const from = max(U.focus.sub(5), .2).toVar(), to = min(select(A.a.greaterThan(.5), depth, 1000), from.add(10)).toVar(), run = max(to.sub(from), 0).toVar(), t = ign(S, 61).mul(run).toVar(), X = U.camW.mul(vec4(vpos(st, from.add(t)), 1)).xyz.toVar(), look = normalize(X.sub(U.camW.mul(vec4(0, 0, 0, 1)).xyz)).toVar(), lit = vec3(0).toVar();
+        const L0 = normalize(S.pos.element(0).xyz.sub(X)), L1 = normalize(S.pos.element(1).xyz.sub(X)), k0 = hazeKey(X, L0).mul(flagTerm(S, X)).toVar(), k1 = hazeRim(X, L1).toVar();
+        Loop({ start: 0, end: S.count, type: 'int' }, ({ i }) => { const L = normalize(S.pos.element(i).xyz.sub(X)).toVar(), f = saturate(dot(look, L)); lit.addAssign(softboxDiffuse(S, i, X, L).mul(float(.35).add(pow(f, 6).mul(1.6))).mul(select(i.equal(0), k0, select(i.equal(1), k1, 1)))); });
+        col.assign(col.mul(exp(S.haze.mul(run).negate())).add(lit.mul(S.hazeColor).mul(S.haze).mul(run).mul(exp(S.haze.mul(t).negate()))));
+      });
       const z = mix(select(A.a.greaterThan(.5), depth, 1000), Gd.x.div(max(Gd.w, .001)), step(.05, Gd.x));
       const coc = clamp(z.sub(U.focus).div(z).mul(U.coc), U.maxCoc.negate(), U.maxCoc); // signed pixels
       return vec4(min(col, 60), coc);
@@ -193,7 +200,7 @@ export class Studio {
   add(obj) { // register an object: sort meshes into layers
     obj.traverse((m) => {
       if (!m.isMesh) return; const d = m.material.userData;
-      if (d.glass) { m.layers.set(LAYER.glass); if (d.solid) m.layers.enable(4); this.hasGlass = true; if (d.solid) this.hasSolid = true; if (d.solid || m.userData.shadow) m.layers.enable(LAYER.caster); }
+      if (d.glass) { this.panes.push(m); m.layers.set(LAYER.glass); if (d.solid) m.layers.enable(4); this.hasGlass = true; if (d.solid) this.hasSolid = true; if (d.solid || m.userData.shadow) m.layers.enable(LAYER.caster); }
       else if (!d.decal && !d.floor && m.userData.shadow !== false) m.layers.enable(LAYER.caster);
       if (!d.glass && !d.decal) m.layers.enable(5);
       if (d.decal) m.renderOrder = 2;
@@ -216,10 +223,11 @@ export class Studio {
     const ox = -lx * A / f + 2 * hx * jx / r.x, oy = -ly * A / f + 2 * hy * jy / r.y;
     c.projectionMatrix.makePerspective(l(-hx, ox), l(hx, ox), l(hy, oy), l(-hy, oy), n, 60, c.coordinateSystem, c.reversedDepth); c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
     c.matrixWorldInverse.copy(c.matrixWorld).invert();
-    const e = c.projectionMatrix.elements, U = this.u; U.p00.value = e[0]; U.p11.value = e[5]; U.p02.value = e[8]; U.p12.value = e[9]; U.cam.value.copy(c.matrixWorldInverse);
+    const e = c.projectionMatrix.elements, U = this.u; U.p00.value = e[0]; U.p11.value = e[5]; U.p02.value = e[8]; U.p12.value = e[9]; U.cam.value.copy(c.matrixWorldInverse); U.camW.value.copy(c.matrixWorld);
     U.focus.value = f; U.coc.value = A / f / (2 * hy) * r.y; U.maxCoc.value = r.y * .06; this.focusDistance = f;
   }
   shadows(i, N) {
+    this.panes = this.panes.filter((m) => m.parent); for (const m of this.panes) if (m.material.userData.solid && N > 1) (i * .6180339887 + .3) % 1 < (m.material.userData.options.shade ?? .4) ? m.layers.enable(LAYER.caster) : m.layers.disable(LAYER.caster); // glass lets most of the light through, so it is only there for some of the sub-frames
     const lights = this.compiled.lights, sc = this.shadowCam, r = this.renderer;
     for (let k = 0; k < 2; k++) {
       const L = lights[k], s = this.S.shadow[k]; if (!L || L.power <= 0) { s.on.value = 0; continue; } s.on.value = 1;
@@ -246,7 +254,7 @@ export class Studio {
   subframe(i, N, path) {
     const r = this.renderer, U = this.u, S = this.S, c = this.camera;
     S.seed.value = N > 1 ? i + (this.frame || 0) * 7 : 0; S.noise.value = N > 1 ? 1 : (this.liveNoise ?? .0) || 1;
-    this.placeCamera(...this.lens(i, N)); U.residual.value = N > 1 ? Math.min(1, 1.6 / Math.sqrt(N)) : 1; // wide enough to close the gaps between lens positions
+    S.haze.value = (this.light.haze || 0) * .02; S.hazeColor.value.set(this.light.hazeColor || '#ffffff'); this.placeCamera(...this.lens(i, N)); U.residual.value = N > 1 ? Math.min(1, 1.6 / Math.sqrt(N)) : 1; // wide enough to close the gaps between lens positions
     this.compiled = compileLighting(this.light, S, U, this.view.az); this.scene.updateMatrixWorld(true);
     this.shadows(i, N);
     this.gbuffer();

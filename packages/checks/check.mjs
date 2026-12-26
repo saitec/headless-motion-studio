@@ -36,4 +36,8 @@ await check('the realism folder works on its own', async () => {
   for (const [, f] of guide.matchAll(/\]\((\.\.[^)]+)\)/g)) must(fs.existsSync(dir + f), `the guide links to ${f}, which is missing`);
   await example('out/check/kettle.jpg', 'still=2'); const s = fs.statSync('out/check/kettle.jpg').size; must(s > 14000, `the kettle came out blank (${s} bytes)`);
 });
+await check('every finish draws', () => { // tiny pictures: this only catches a shader that no longer compiles or a blank result
+  const log = execFileSync('node', ['packages/render/looks.mjs', 'out/check/looks', 'all', JSON.stringify({ samples: 1, size: 96 })], { encoding: 'utf8', timeout: 900000 }); must(!/ERROR/.test(log), log.split('\n').find((l) => /ERROR/.test(l)));
+  for (const f of fs.readdirSync('out/check/looks')) { const s = fs.statSync('out/check/looks/' + f).size; must(s > 1500, `${f} came out blank (${s} bytes)`); }
+});
 console.log(failed ? `\n${failed} failed` : '\nall good'); process.exit(failed ? 1 : 0);

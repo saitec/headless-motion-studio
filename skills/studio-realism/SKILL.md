@@ -11,6 +11,7 @@ description: Give any 3D object realistic studio lighting and surfaces in three.
 
 2. Read `/tmp/lightbox/packages/lightbox/src/engine/README.md` in full. It is the only guide you need, and it is newer than this file.
 3. Pick from its "Choose how much to take" table. Usually: copy the engine folder to `src/realism`, install `three@0.188` and `three-mesh-bvh`, and call `createRealism`. Don't rewrite the shaders from memory. For another renderer, follow the recipes in order.
+   Pick finishes by name from the guide's "Pick a finish" before writing new ones.
 4. Leave the instruments, reels and web page behind unless asked for them.
 5. Finish with the guide's "Check your work": look at real pictures from the front, 90 degrees round, and close up.
 

@@ -115,6 +115,40 @@ export function ribbon(pts, width, thick, { seg = 160, closed = false, across = 
   for (let i = 1; i <= seg; i++) for (let k = 0; k < sec.length; k++) { const a = rows[i - 1][k], b = rows[i - 1][k + 1], d = rows[i][k], e = rows[i][k + 1]; s.i.push(a, b, e, a, e, d); }
   return s.geo();
 }
+// A stone cut by planes [nx, ny, nz, distance]. The planes travel with the shape, so M.make({ glass, facets }) can bounce light between them.
+export function cut(planes) {
+  const N = planes.map(([x, y, z, d]) => { const l = hypot(x, y, z); return [x / l, y / l, z / l, d / l]; }), s = new Soup(), m = new THREE.Matrix3(), v = new THREE.Vector3(), pts = N.map(() => []);
+  for (let i = 0; i < N.length; i++) for (let j = 0; j < i; j++) for (let k = 0; k < j; k++) { m.set(...N[i].slice(0, 3), ...N[j].slice(0, 3), ...N[k].slice(0, 3)); if (abs(m.determinant()) < 1e-5) continue; v.set(N[i][3], N[j][3], N[k][3]).applyMatrix3(m.invert()); if (N.every((p) => p[0] * v.x + p[1] * v.y + p[2] * v.z < p[3] + 1e-5)) for (const q of [i, j, k]) if (!pts[q].some((w) => w.distanceTo(v) < 1e-4)) pts[q].push(v.clone()); }
+  const used = N.filter((_, i) => pts[i].length > 2);
+  N.forEach((p, i) => { const L = pts[i]; if (L.length < 3) return; const n = new THREE.Vector3(...p), c = L.reduce((a, b) => a.add(b), new THREE.Vector3()).divideScalar(L.length), a = L[0].clone().sub(c).normalize(), b = n.clone().cross(a); L.sort((u, w) => Math.atan2(u.clone().sub(c).dot(b), u.clone().sub(c).dot(a)) - Math.atan2(w.clone().sub(c).dot(b), w.clone().sub(c).dot(a))); const id = L.map((q) => s.v(q.x, q.y, q.z, n.x, n.y, n.z, 0, 0)); for (let k = 2; k < id.length; k++) s.i.push(id[0], id[k - 1], id[k]); });
+  const g = s.geo(); g.userData.facets = used; return g;
+}
+// The planes of any solid with flat faces and no hollows, read back from its triangles. Call it after moving or turning the shape.
+export function facetsOf(geo) {
+  const g = geo.index ? geo.toNonIndexed() : geo, P = g.attributes.position, a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), out = [];
+  for (let i = 0; i < P.count; i += 3) { a.fromBufferAttribute(P, i); b.fromBufferAttribute(P, i + 1).sub(a); c.fromBufferAttribute(P, i + 2).sub(a); b.cross(c); if (b.length() < 1e-9) continue; b.normalize(); const d = b.dot(a); if (!out.some((p) => p[0] * b.x + p[1] * b.y + p[2] * b.z > .99999 && abs(p[3] - d) < 1e-3)) out.push([b.x, b.y, b.z, d]); }
+  return out;
+}
+// The round cut used for diamonds, face up along z. 57 facets and a girdle.
+export function brilliant(r = 1) {
+  const P = [[0, 0, 1, .335 * r]], ring = (n, turn, deg, z0, at = r) => { for (let i = 0; i < n; i++) { const a = (i + turn) / n * TAU, t = deg * PI / 180, u = Math.sin(t), w = Math.cos(t); P.push([u * cos(a), u * sin(a), w, u * at + w * z0]); } };
+  ring(8, 0, 34.5, .02 * r); ring(8, .5, 22, .335 * r, .555 * r); ring(16, .5, 41, .02 * r, r * .995); ring(32, .5, 90, 0, r * .985); ring(8, 0, 180 - 40.75, -.02 * r); ring(16, .5, 180 - 42.4, -.02 * r, r * .997); return cut(P);
+}
+// Thread along a seam: each stitch rises out of one hole and dives into the next. Dress it in the `cord` look.
+export function stitches(pts, { pitch = .11, r = .011, gap = .3, lift = .7, up = () => [0, 0, 1] } = {}) {
+  const c = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))), n = Math.max(1, Math.round(c.getLength() / pitch)), l = [];
+  for (let i = 0; i < n; i++) { const a = (i + gap / 2) / n, b = (i + 1 - gap / 2) / n, U = new THREE.Vector3(...up((a + b) / 2)); l.push(tube([0, .18, .5, .82, 1].map((k, j) => { const p = c.getPointAt(a + (b - a) * k).addScaledVector(U, [-1.6, .5, lift, .5, -1.6][j] * r); return [p.x, p.y, p.z]; }), (t) => r * (.82 + .18 * Math.sin(PI * t)), { seg: 14, sides: 10, caps: false })); }
+  return merge(l);
+}
+// Layers of a coat of hair above a shape. `comb` leans it, `droop` lets the tips hang.
+export function shells(geo, { length = .16, layers = 34, comb = [0, -.5, 0], droop = .5 } = {}) {
+  const out = [], P = geo.attributes.position, N = geo.attributes.normal, n = P.count, root = new Float32Array(n * layers * 3), rn = new Float32Array(n * layers * 3), pos = new Float32Array(n * layers * 3), bake = new Float32Array(n * layers * 4), idx = geo.index ? Array.from(geo.index.array) : Array.from({ length: n }, (_, i) => i), lay = new Float32Array(n * layers * 3), B = geo.attributes.bake;
+  for (let j = 0; j < layers; j++) { const k = (j + 1) / layers, bend = k ** (1 + droop); for (let i = 0; i < n; i++) { const q = i + j * n, nx = N.getX(i), ny = N.getY(i), nz = N.getZ(i), dn = comb[0] * nx + comb[1] * ny + comb[2] * nz, T = [comb[0] - nx * dn, comb[1] - ny * dn, comb[2] - nz * dn], up = k * Math.sqrt(max(.1, 1 - bend * bend * (T[0] ** 2 + T[1] ** 2 + T[2] ** 2)));
+    [nx, ny, nz].forEach((a, m) => { const o = [P.getX(i), P.getY(i), P.getZ(i)][m]; root[q * 3 + m] = o; rn[q * 3 + m] = a; pos[q * 3 + m] = o + length * (a * up + T[m] * bend); lay[q * 3 + m] = a * (1 - k * .5) + T[m] * (.5 + k); }); bake[q * 4] = B ? B.getX(i) : 1; bake[q * 4 + 3] = k; } for (const v of idx) out.push(v + j * n); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(rn, 3)); g.setAttribute('root', new THREE.BufferAttribute(root, 3)); g.setAttribute('lay', new THREE.BufferAttribute(lay, 3)); g.setAttribute('bake', new THREE.BufferAttribute(bake, 4)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * layers * 2), 2)); g.setIndex(out); return g;
+}
+// A shape with a coat: the skin underneath casts the shadow, the hair is drawn over it.
+export const fur = (geo, M, { color = '#8a6a48', tip, density = 46, length = .16, look = {}, ...o } = {}) => group('Fur', mesh(geo, M.look('leather', { color, grain: .3, wear: 0 }), 'Skin'), mesh(shells(geo, { length, ...o }), M.look('fur', { color, hair: { density, tip }, ...look }), 'Hair'));
 export const merge = (l) => mergeGeometries(l.map((g) => { for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'bake'].includes(k)) g.deleteAttribute(k); return g; }));
 export const at = (g, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => g.clone().rotateX(rx).rotateY(ry).rotateZ(rz).translate(x, y, z);
 export const sphere = (r, seg = 64) => { const g = new THREE.SphereGeometry(r, seg, seg / 2 | 0); return withBake(g); };

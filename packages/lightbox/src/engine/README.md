@@ -47,13 +47,39 @@ The materials are not drop-in for a normal three.js scene. They write three imag
 | Orange bounce from below | `lighting.js` | `PRESETS.signature`, second light |
 | Metal, plastic, wood, hide, leather, cloth | `materials.js` | `finish` branches in `build` |
 | Smudges, dust, scratches, worn edges | `materials.js` | `wearK`, `edgeWear` |
+| Wax, soap, porcelain: light through the body | `materials.js`, `bake.js` | `translucent`, `thickness` |
+| Heat tint, anodising, oil, soap film, disc rainbow | `optics.js` | `filmReflectance`, `GRATING`, `blackbody` |
+| Stone, hammered and cast metal, cork, foam, fur | `detail.js` | `FINISH` |
+| Rust, patina, chips, grime, water, dust, fingerprints | `detail.js` | `ageing` |
+| Paint flakes, orange peel, chalky surfaces | `detail.js` | `flakes`, `peel`, `chalk` |
+| Woven, twill, satin and knitted cloth | `textures.js` | `loom`, `knit` |
 | Glass that bends light | `materials.js` | `buildGlass` |
+| Cut gems with light bouncing inside | `materials.js`, `kit.js` | `facets`, `brilliant`, `facetsOf` |
+| Smoke and light beams | `renderer.js` | `haze` |
 | Ready finishes | `looks.js` | `LOOKS` |
 | Colour spilling between parts, reflections of neighbours | `renderer.js` | `transport` |
 | Real lens blur, motion blur | `renderer.js` | `placeCamera`, `pTravel`, `gather` |
 | Bloom, film curve, grain | `renderer.js` | `film` |
-| Bevelled shapes, printed labels, screws | `kit.js` | `solid`, `revolve`, `label` |
+| Bevelled shapes, printed labels, sewn seams, fur | `kit.js` | `solid`, `revolve`, `label`, `stitches`, `fur` |
 | Darkness in creases | `bake.js` | `bakeAO` |
+
+## Pick a finish
+
+![Every finish](../../../../docs/realism/looks.jpg)
+
+Use a name from `looks.js`, then change what you like: `{ look: 'lacquer', color: '#0a5', dew: 1 }`. Useful options, most from 0 to 1:
+
+- **Body:** `translucent: { color, depth, amount }`, `chalk`, `kelvin` (glow in degrees)
+- **Coat:** `clearcoat`, `coatTint`, `coatDepth`, `peel`, `craze`, `flakes: { color, amount }`, `film: { kind, nm, vary }` with kind `titanium` `steel` `soap` `coated` `pearl`
+- **Shape of the surface:** `wave`, `dents`, `relief`
+- **Age:** `wear`, `chips`, `rust`, `patina`, `grime`, `polish`, `runs`, `stains`, `settle`, `prints`
+- **Water:** `wet`, `dew`
+- **Glass:** `frost`, `milk`, `film`, `shade` (how dark its shadow is)
+- **Light, not material:** `haze` from 0 to 1, for example `R.light({ haze: .3 })`
+
+Two or three at a time look real. All of them look like a costume. `translucent` needs its thickness baked, which `R.add` does. A gem needs flat faces: `M.look('ruby', { facets: facetsOf(geometry) })`, after the shape is turned and moved. Fur is `kit.fur(geometry, M, { color, length })`.
+
+What was learned from another shader library, and what was left out, is in [`docs/realism-coverage.md`](../../../../docs/realism-coverage.md).
 
 ## The recipes, most valuable first
 
@@ -76,6 +102,12 @@ Enough to rebuild the look somewhere else.
 **8. Hold down stray highlights.** In each small frame, no reflection pixel may be brighter than its second brightest neighbour. Do it before any blur, or thin metal edges turn into dashes.
 
 **9. Finish like film.** Tiny bloom (.05) with a warm rim, a curve that compresses the brightest channel first so orange stays orange, a light vignette, and grain that is stronger in the dark.
+
+**10. Let light into soft things.** For wax, soap or thin china, give each colour its own soft edge where light turns to shadow, widest in red. Then add light from behind, times `exp(-thickness / depth)` per colour. Measure thickness once per vertex with rays into the body.
+
+**11. Age things for a reason.** Work out two numbers per point: how tucked in it is, and how exposed. Dirt and patina follow the first, polish and chips the second, rust starts at the second and creeps. Break both up with noise. Paint chips need a lit lip and a band of primer, or they look printed.
+
+**12. Colour thin layers with physics.** Bake a small table of reflected colour by layer thickness and angle, then vary the thickness slowly over the surface. Hand-picked rainbows always look wrong.
 
 ## Numbers that matter
 
@@ -104,4 +136,4 @@ Draw it from the front, from 90 degrees round, and close up. You should see a li
 
 ## Whose it is
 
-The code belongs to the owner of `saitec/lightbox`, who reuses it in their own projects. There's no licence for anyone else yet. The lighting approach was studied from Fabian Albert's [camera study](https://demos.eleveight.studio/camera), and no code was copied from it. Keep that credit, and don't copy that site's code or model.
+The code belongs to the owner of `saitec/lightbox`, who reuses it in their own projects. There's no licence for anyone else yet. The lighting approach was studied from Fabian Albert's [camera study](https://demos.eleveight.studio/camera), and no code was copied from it. Many of the finishes adapt ideas from [GLSL Studies](https://github.com/gokayfem/glsl-studies) by Gökay Aydoğan, and the hash in `detail.js` is Dave Hoskins'. Both are MIT, with notices in [`THIRD-PARTY.md`](../../../../THIRD-PARTY.md). Take those notices with you. Keep that credit, and don't copy that site's code or model.
