@@ -22,7 +22,7 @@ export class Studio {
     this.view = { az: 30, el: 15, roll: 0, dist: 7, fov: 24, target: new THREE.Vector3(), focus: null, fstop: 2.8 };
     this.light = null; this.scale = scale; this.samples = 1; this.index = 0; this.sum = 0;
     const u = (v, t) => uniform(v, t);
-    this.u = { focus: u(7), coc: u(0), maxCoc: u(60), residual: u(1), clean: u(.2), res: u(new THREE.Vector2(1, 1)), p00: u(1), p11: u(1), p02: u(0), p12: u(0), cam: u(new THREE.Matrix4()), exposure: u(1), inv: u(1), bloom: u(.05), vignette: u(.32), grain: u(.018), aberration: u(.0009), giRadius: u(.55), gi: u(1), ssr: u(1), out: u(new THREE.Vector2(1, 1)), sharpen: u(.18), fade: u(1), halation: u(.35), saturation: u(1.04), contrast: u(1.16) };
+    this.u = { focus: u(7), coc: u(0), maxCoc: u(60), residual: u(1), clean: u(.2), res: u(new THREE.Vector2(1, 1)), p00: u(1), p11: u(1), p02: u(0), p12: u(0), cam: u(new THREE.Matrix4()), exposure: u(1), inv: u(1), bloom: u(.05), vignette: u(.32), grain: u(.018), aberration: u(.0009), giRadius: u(.55), gi: u(1), ssr: u(1), out: u(new THREE.Vector2(1, 1)), sharpen: u(.18), fade: u(1), pathA: u(new THREE.Matrix4()), pathB: u(new THREE.Matrix4()), halation: u(.35), saturation: u(1.04), contrast: u(1.16) };
     this.transmitted = { depth: null, color: null, back: null, p00: this.u.p00, p11: this.u.p11 };
     this.outRT = offscreen ? new THREE.RenderTarget(4, 4, { depthBuffer: false, type: THREE.UnsignedByteType }) : null; this.targets(); this.passes(); this.setSize(width, height);
     this.radius = 1.7; this.offscreen = offscreen;
@@ -32,7 +32,7 @@ export class Studio {
     const rt = (o) => { const t = new THREE.RenderTarget(4, 4, { depthBuffer: false, type: HF, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, ...o }); return t; };
     this.g = rt({ count: 3, depthBuffer: true }); this.g.textures[1].type = FT; for (const i of [1, 2]) this.g.textures[i].minFilter = this.g.textures[i].magFilter = THREE.NearestFilter;
     this.glassRT = rt({ count: 2, depthBuffer: true }); this.backRT = rt({ depthBuffer: true, type: HF, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
-    this.lit = rt({}); const mip = { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter };
+    this.lit = rt({}); this.raw = rt({}); const mip = { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter };
     this.half = rt({ count: 2, ...mip }); for (const t of this.half.textures) { t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; }
     this.accum = rt({ type: HF }); this.glow = rt(mip);
     this.transmitted.depth = this.g.textures[1]; this.transmitted.color = this.half.textures[0]; this.transmitted.back = this.backRT.texture;
@@ -61,6 +61,10 @@ export class Studio {
         }
         const k = 2.3 / n, ao = float(1).sub(min(occ.mul(k), .86).mul(U.gi)).toVar();
         const diffuse = A.rgb.toVar(), spec = C.rgb.toVar();
+        // A highlight thinner than a pixel lands on some pixels and misses others. Hold each one to its second brightest neighbour here, before any blur can drag the dots into dashes.
+        const h1 = float(0).toVar(), h2 = float(0).toVar();
+        for (let y = -1; y < 2; y++) for (let x = -1; x < 2; x++) if (x || y) { const l = luminance(texture(gC, st.add(px.mul(vec2(x, y)))).level(0).rgb).toVar(); h2.assign(max(h2, min(h1, l))); h1.assign(max(h1, l)); }
+        spec.mulAssign(min(1, h2.mul(1.05).add(.01).div(luminance(spec).add(1e-5))));
         // reflected neighbour, traced in view space with a roughness-wide jitter
         const V = normalize(P).toVar(), Rv = reflect(V, N).toVar(), hitC = vec3(0).toVar(), hitW = float(0).toVar();
         If(rough.lessThan(.72).and(U.ssr.greaterThan(0)), () => {
@@ -101,6 +105,17 @@ export class Studio {
     const c0 = Fn(() => { const a = texture(gA, screenUV), c = texture(gC, screenUV); const v = select(a.a.greaterThan(.5), a.rgb.add(c.rgb), backdrop(S, screenUV)); return vec4(v, a.a); })();
     this.pCopy = quad(outputStruct(c0, vec4(0)));
 
+    // --- travel ---
+    // A sub-frame is a frozen instant. Smear it along the path it covers until the next one, so fast moves blur smoothly instead of in steps.
+    this.pTravel = quad(Fn(() => {
+      const st = screenUV.toVar(), raw = this.raw.texture, c = texture(raw, st).toVar(), d = select(texture(gA, st).a.greaterThan(.5), texture(gB, st).z, U.focus), P = vec4(vpos(st, d), 1).toVar();
+      const to = (M) => { const q = M.mul(P).toVar(); return vec2(q.x.div(q.w).mul(.5).add(.5), float(.5).sub(q.y.div(q.w).mul(.5))); };
+      const a = to(U.pathA).sub(st).toVar(), b = to(U.pathB).sub(st).toVar(), n = 8, sum = vec3(0).toVar(), near = c.a.toVar(), j = ign(S, 29).toVar();
+      a.mulAssign(min(1, float(.12).div(length(a).add(1e-6)))); b.mulAssign(min(1, float(.12).div(length(b).add(1e-6))));
+      for (let i = 0; i < n; i++) { const s = texture(raw, st.add(mix(a, b, j.add(i).div(n)))).level(0).toVar(); sum.addAssign(s.rgb); near.assign(min(near, s.a)); } // the nearest thing passing through decides the focus
+      return vec4(sum.div(n), near);
+    })());
+
     // --- residual lens blur ---
     const lit = this.lit.texture, h0 = this.half.textures[0], h1 = this.half.textures[1];
         const pre = Fn(() => {
@@ -113,7 +128,7 @@ export class Studio {
       const st = screenUV.toVar(), c = texture(lit, st).toVar(), own = abs(c.a).mul(U.residual).toVar();
       const near = max(texture(h1, st).level(2.5).x, max(texture(h1, st).level(4).x, texture(h1, st).level(5.2).x.mul(.9))).mul(U.residual).toVar();
       const R = max(own, near).min(U.maxCoc).toVar(), out = c.rgb.toVar();
-      If(R.greaterThan(.6), () => {
+      If(R.greaterThan(.35), () => {
         const tot = float(1).toVar(), n = 34, rot = ign(S, 23).mul(6.2832).toVar(), lod = log2(R.mul(1.9 / Math.sqrt(n))).sub(.6).max(0).toVar();
         for (let i = 0; i < n; i++) {
           const f = Math.sqrt((i + .6) / n), a = rot.add(i * 2.39996), q = st.add(vec2(cos(a), sin(a)).mul(R.mul(f)).mul(px)).toVar();
@@ -168,7 +183,7 @@ export class Studio {
   setSize(w = 540, h = 960) {
     this.width = w; this.height = h; this.renderer.setSize(w, h, false);
     const a = Math.max(8, Math.round(w * this.scale / 2) * 2), b = Math.max(8, Math.round(h * this.scale / 2) * 2);
-    for (const t of [this.g, this.glassRT, this.backRT, this.lit]) t.setSize(a, b);
+    for (const t of [this.g, this.glassRT, this.backRT, this.lit, this.raw]) t.setSize(a, b);
     this.half.setSize(a / 2, b / 2); this.accum.setSize(w, h); this.outRT?.setSize(w, h); this.glow.setSize(Math.ceil(w / 2), Math.ceil(h / 2));
     this.u.res.value.set(a, b); this.u.out.value.set(w, h); this.S.aspect.value = w / h; this.camera.aspect = w / h; this.dirty();
   }
@@ -225,12 +240,13 @@ export class Studio {
     c.layers.set(LAYER.solid); r.render(this.scene, c); r.autoClear = true;
   }
   // Render sub-frame i of N. `onTime` lets the reel move the scene inside the shutter interval.
-  subframe(i, N) {
+  lens(i, N) { if (N < 2) return [0, 0, 0, 0]; const q = Math.sqrt((i + .5) / N), a = i * 2.399963 + (this.rot || 0); return [q * Math.cos(a), q * Math.sin(a), halton(i + 1, 2) - .5, halton(i + 1, 3) - .5]; }
+  // Where the object is on screen right now, for this lens position. `mover` is the group the reel is moving.
+  pose(i, N) { this.placeCamera(...this.lens(i, N)); const c = this.camera, m = new THREE.Matrix4().multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); if (this.mover) { this.mover.updateMatrixWorld(true); m.multiply(this.mover.matrixWorld); } return m; }
+  subframe(i, N, path) {
     const r = this.renderer, U = this.u, S = this.S, c = this.camera;
-    let lx = 0, ly = 0, jx = 0, jy = 0;
-    if (N > 1) { const q = Math.sqrt((i + .5) / N), a = i * 2.399963 + (this.rot || 0); lx = q * Math.cos(a); ly = q * Math.sin(a); jx = halton(i + 1, 2) - .5; jy = halton(i + 1, 3) - .5; }
     S.seed.value = N > 1 ? i + (this.frame || 0) * 7 : 0; S.noise.value = N > 1 ? 1 : (this.liveNoise ?? .0) || 1;
-    this.placeCamera(lx, ly, jx, jy); U.residual.value = N > 1 ? 1.05 / Math.sqrt(N) : 1;
+    this.placeCamera(...this.lens(i, N)); U.residual.value = N > 1 ? Math.min(1, 1.6 / Math.sqrt(N)) : 1; // wide enough to close the gaps between lens positions
     this.compiled = compileLighting(this.light, S, U, this.view.az); this.scene.updateMatrixWorld(true);
     this.shadows(i, N);
     this.gbuffer();
@@ -239,14 +255,24 @@ export class Studio {
       if (this.hasSolid) { c.layers.set(4); this.scene.overrideMaterial = this.backMat; r.setRenderTarget(this.backRT); r.render(this.scene, c); this.scene.overrideMaterial = null; }
       c.layers.set(LAYER.glass); r.setRenderTarget(this.glassRT); r.render(this.scene, c);
     } else if (!this.glassClear) { c.layers.set(7); r.setRenderTarget(this.glassRT); r.render(this.scene, c); this.glassClear = true; }
-    r.setRenderTarget(this.lit); this.pTransport.render(r);
+    if (path) { // view space now -> object space -> the screen at either end of the interval
+      const back = new THREE.Matrix4(); if (this.mover) back.copy(this.mover.matrixWorld).invert(); back.multiply(c.matrixWorld); U.pathA.value.multiplyMatrices(path[0], back); U.pathB.value.multiplyMatrices(path[1], back);
+      r.setRenderTarget(this.raw); this.pTransport.render(r); r.setRenderTarget(this.lit); this.pTravel.render(r);
+    } else { r.setRenderTarget(this.lit); this.pTransport.render(r); }
     r.setRenderTarget(this.half); this.pHalf.render(r);
     r.autoClear = i === 0; r.setRenderTarget(this.accum); this.pGather.render(r); r.autoClear = true;
   }
   develop(n) { const r = this.renderer; this.u.inv.value = 1 / n; this.u.clean.value = Math.min(.45, .5 / Math.sqrt(n)); r.setRenderTarget(this.glow); this.pGlow.render(r); r.setRenderTarget(this.outRT); this.pFilm.render(r); }
   // Offline frame: N sub-frames spread over the shutter.
   frameAt(t, { samples = 16, shutter = 1 / 60, update } = {}) {
-    this.rot = this.frame * 1.1; for (let i = 0; i < samples; i++) { update?.(t + shutter * ((i * .61803 + .5) % 1 - .5)); this.subframe(i, samples); } this.develop(samples);
+    this.rot = this.frame * 1.1; // every sub-frame owns an equal slice of the shutter, visited in a scattered order, and is smeared a little past both ends so the slices melt together
+    // (not the lens' golden ratio: with the same sequence for both, things that move and are out of focus draw corkscrews)
+    const slot = [...Array(samples).keys()].sort((a, b) => a * .7548776662 % 1 - b * .7548776662 % 1).reduce((o, i, k) => (o[i] = k, o), []);
+    for (let i = 0; i < samples; i++) {
+      const at = (k) => t + shutter * ((slot[i] + k) / samples - .5); let path = null;
+      if (update && samples > 1 && this.travel !== false) path = [-.75, 1.75].map((k) => { update(at(k)); return this.pose(i, samples); });
+      update?.(at(.5)); this.subframe(i, samples, path);
+    } this.develop(samples);
   }
   // Live: one sub-frame while things move, then keep refining when still.
   live(moving, target = 48) {

@@ -183,8 +183,7 @@
    "dark": [
     0.8,
     -0.2
-   ],
-   "samples": 3
+   ]
   },
   {
    "use": "nadaswaram",
@@ -295,8 +294,7 @@
    "dark": [
     0.1,
     -0.95
-   ],
-   "samples": 3
+   ]
   },
   {
    "use": "veena",

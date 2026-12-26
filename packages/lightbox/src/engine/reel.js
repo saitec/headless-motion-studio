@@ -10,7 +10,7 @@ const defCam = { az: 25, el: 14, roll: 0, dist: 9, fov: 22, fstop: 2.8, target: 
 export class Reel {
   // object: one object, or a map { name: object } that shots pick from with `use: 'name'`
   constructor(studio, object, spec) { this.studio = studio; this.cast = object.group ? { main: object } : object; this.object = Object.values(this.cast)[0]; this.load(spec); }
-  select(name) { const o = this.cast[name] || this.cast.main || Object.values(this.cast)[0]; if (o !== this.object || !this.picked) { for (const k of Object.values(this.cast)) k.group.visible = k === o; this.object = o; this.picked = true; this.studio.radius = o.radius ?? 2; } }
+  select(name) { const o = this.cast[name] || this.cast.main || Object.values(this.cast)[0]; if (o !== this.object || !this.picked) { for (const k of Object.values(this.cast)) k.group.visible = k === o; this.object = o; this.picked = true; this.studio.radius = o.radius ?? 2; this.studio.mover = o.group; } }
   load(spec) {
     this.spec = spec; let t = 0; this.shots = spec.shots.map((s) => { const o = { ...s, start: t }; t += s.dur; return o; }); this.duration = t;
     for (const s of this.shots) { s.A = { ...defCam, ...(spec.camera || {}), ...(s.from || {}) }; s.B = { ...s.A, ...(s.to || {}) }; s.la = resolveLight(s.light || spec.light); s.lb = s.lightTo ? resolveLight(s.lightTo) : null; }
