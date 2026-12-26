@@ -96,7 +96,7 @@ export const makeShadow = (S, k) => {
     const cp = s.mat.mul(vec4(P.add(N.mul(bias)), 1)).toVar(), c = cp.xyz.div(cp.w);
     const uv0 = vec2(c.x.mul(.5).add(.5), float(.5).sub(c.y.mul(.5))).toVar();
     const rot = ign(S, k).mul(6.2832).toVar(), ref = dist.sub(bias.mul(1.4)).toVar();
-    const vogel = (i, n) => { const r = Math.sqrt((i + .5) / n), a = rot.add(i * 2.39996); return vec2(cos(a), sin(a)).mul(r); };
+    const jit = ign(S, k + 23).toVar(), vogel = (i, n) => { const a = rot.add(i * 2.39996); return vec2(cos(a), sin(a)).mul(sqrt(jit.add(i).div(n))); }; // the ring radii move every sub-frame too, so penumbrae settle into a gradient, not dots
     const worldToUv = s.texel.div(dist); // uv per world unit at this distance
     let blk = float(0).toVar(), nb = float(0).toVar();
     const search = s.radius.mul(.22).mul(worldToUv).toVar();

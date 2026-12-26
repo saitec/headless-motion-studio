@@ -119,7 +119,7 @@ export function createMaterials(S, { transmitted } = {}) {
         const m = o.art, ts = vec2(1 / m.image.width, 1 / m.image.height), at = (d) => texture(m, uv().add(ts.mul(d))).a;
         const ink = texture(m, uv()).toVar();
         if (o.engraved) {
-          const d = o.engraved, gx = at(vec2(d, 0)).sub(at(vec2(-d, 0))), gy = at(vec2(0, d)).sub(at(vec2(0, -d))), sh = smoothstep(.15, .9, length(vec2(gx, gy)));
+          const d = o.engraved, gx = at(vec2(d, 0)).sub(at(vec2(-d, 0))), gy = at(vec2(0, d)).sub(at(vec2(0, -d))), fine = float(1).sub(smoothstep(.45, 1.1, length(fwidth(uv().mul(vec2(m.image.width, m.image.height)))).mul(.5))), sh = smoothstep(.15, .9, length(vec2(gx, gy))).mul(fine); // the bright cut edge only exists while it is bigger than a pixel; smaller, it would eat the strokes
           alpha = max(ink.a, sh.mul(.8)); N.assign(normalize(N.add(toW(vec3(gx, gy, 0)).mul(.55)))); albedo.assign(mix(albedo, vec3(.62), sh.mul(.6))); rough.subAssign(sh.mul(.12)); ao.mulAssign(mix(1, .6, ink.a.mul(float(1).sub(sh))));
         } else { alpha = ink.a; if (o.artColor) albedo.assign(ink.rgb.div(max(ink.a, .01)).pow(2.2)); }
         Discard(alpha.lessThan(ign(S, 7).mul(.9).add(.05)));  // stochastic coverage: resolves to smooth edges once sub-frames are averaged
