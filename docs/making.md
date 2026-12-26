@@ -46,6 +46,7 @@ A reel is a JSON file. Copy one from `reels/`.
 | dark | Slide the shadow over the object, `[start, end]`. -.5 is fully lit, 1 leaves almost only the orange edge |
 | home | The camera angle the lights were set up for. Default is the middle of the shot |
 | hang | How much it sways, as if on a wire. 1 is normal, 0 holds it still |
+| samples | Times the usual number of samples for this shot. Give fast slides 3, or the blur breaks into steps |
 | spin, power | Swing or dim the lights over the shot, `[start, end]` |
 | object, objectTo | Object pose, for example `{ "explode": 1 }` |
 | title, sub, titleY, ink | Caption, height (0 top to 1 bottom), colour |

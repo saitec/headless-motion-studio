@@ -10,6 +10,8 @@ Turn an instrument and the light changes. One side is lit, one side falls almost
 
 It runs in the browser on three.js, with WebGPU where the browser has it and WebGL 2 where it doesn't. Nothing is a photo and nothing is pre-rendered. Every shape, surface and light is code.
 
+Here's what a finished one looks like: [a 20 second reel of all seven](docs/reel.mp4), silent, drawn entirely by this code.
+
 ## The instruments
 
 | | |
