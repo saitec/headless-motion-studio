@@ -8,7 +8,7 @@ import { film, blackbody, absorb } from './optics.js';
 
 const rgb = (c) => { const k = new THREE.Color().set(c); return vec3(k.r, k.g, k.b); };
 // Hash without sine (Dave Hoskins, MIT)
-const hash3 = (p) => { const q = fract(p.mul(vec3(.1031, .103, .0973))).toVar(); q.addAssign(dot(q, q.yxz.add(33.33))); return fract(q.xxy.add(q.yxx).mul(q.zyx)); };
+export const hash3 = (p) => { const q = fract(p.mul(vec3(.1031, .103, .0973))).toVar(); q.addAssign(dot(q, q.yxz.add(33.33))); return fract(q.xxy.add(q.yxx).mul(q.zyx)); };
 const hash1 = (p) => { const q = fract(p.mul(.1031)).toVar(); q.addAssign(dot(q, q.zyx.add(31.32))); return fract(q.x.add(q.y).mul(q.z)); };
 // Smooth solid noise. xyz is the exact slope, w the value from 0 to 1. Solid, so a vein runs over an edge without a seam.
 export const noise = Fn(([p]) => {
@@ -97,8 +97,8 @@ export function ageing(c) {
     c.N.assign(emboss(c, hit.mul(-.006).add(bare.mul(-.004)))); c.albedo.mulAssign(exp(abs(e.add(.006)).mul(-160)).mul(.35).oneMinus()); cover(hit, rgb(q.primer || '#a9a59b'), .7); cover(bare, rgb(q.under || '#8d8f93').mul(gr.b.mul(.4).add(.8)), .34, 1);
   }
   if (o.rust) { // starts at edges, creases and scratches, with an orange front and an older dark middle
-    const k = typeof o.rust === 'number' ? o.rust : .5, n = cloud(c.pl.mul(3.1 * c.s), px.mul(3.1 * c.s), 5), e = n.add(crease.mul(.16)).add(c.edgeK.mul(.1)).add(gr.b.sub(.5).mul(.05)).sub(.74 - .42 * k).toVar(), m = smoothstep(0, .035, e).toVar(), old = smoothstep(.03, .2, e.add(gr.b.sub(.5).mul(.12))).toVar();
-    const tint = mix(mix(vec3(.34, .115, .03), vec3(.165, .056, .02), old), vec3(.06, .026, .016), smoothstep(.42, .7, cloud(c.pl.mul(9 * c.s).add(3), px.mul(9 * c.s), 4)).mul(old.mul(.7).add(.3))); c.albedo.mulAssign(exp(abs(e.add(.015)).mul(-60)).mul(.3).oneMinus()); cover(m, tint.mul(gr.b.mul(1.3).add(.4)), .86); c.N.assign(normalize(emboss(c, m.mul(.004)).add(c.toW(gr.slope.mul(.2).add(noise(c.pl.mul(21 * c.s)).xyz.mul(-.05))).mul(m))));
+    const k = typeof o.rust === 'number' ? o.rust : .5, n = cloud(c.pl.mul(3.1 * c.s), px.mul(3.1 * c.s), 5), e = n.add(crease.mul(.16)).add(c.edgeK.mul(.1)).add(gr.b.sub(.5).mul(.09)).add(cloud(c.pl.mul(17 * c.s).add(6), px.mul(17 * c.s), 3).sub(.5).mul(.13)).sub(.74 - .42 * k).toVar(), m = smoothstep(-.012, .06, e).toVar(), halo = smoothstep(-.13, 0, e).mul(m.oneMinus()).toVar(), old = smoothstep(.03, .2, e.add(gr.b.sub(.5).mul(.12))).toVar();
+    const tint = mix(mix(vec3(.34, .115, .03), vec3(.165, .056, .02), old), vec3(.06, .026, .016), smoothstep(.42, .7, cloud(c.pl.mul(9 * c.s).add(3), px.mul(9 * c.s), 4)).mul(old.mul(.7).add(.3))); c.albedo.mulAssign(mix(vec3(1), vec3(.78, .5, .3), halo.mul(.75))); c.rough.addAssign(halo.mul(.16)); cover(m, tint.mul(gr.b.mul(1.3).add(.4)), .86); c.N.assign(normalize(emboss(c, m.mul(.0025)).add(c.toW(gr.slope.mul(.2).add(noise(c.pl.mul(21 * c.s)).xyz.mul(-.05))).mul(m))));
   }
   if (o.patina) { // settles in the recesses, stays off the high spots
     const q = typeof o.patina === 'object' ? o.patina : { amount: o.patina }, n = cloud(c.pl.mul(vec3(3.4, 1.5, 3.4).mul(c.s)), px.mul(3.4 * c.s), 5).toVar(), f = n.add(crease.mul(.55)).sub(c.edgeK.mul(.3)).add(gr.b.sub(.5).mul(.12)).toVar(), m = smoothstep(.8 - .5 * (q.amount ?? .5), .98 - .5 * (q.amount ?? .5), f).toVar(); c.albedo.mulAssign(mix(vec3(1), vec3(.5, .42, .36), smoothstep(-.12, .1, f.sub(.8 - .5 * (q.amount ?? .5))))); cover(m.mul(.94), mix(rgb(q.deep || '#1c5a4e'), rgb(q.color || '#7fb6a2'), smoothstep(.35, .75, n.add(gr.b.sub(.5).mul(.5)))), .84); c.bump2.addAssign(gr.slope.mul(m).mul(.14));

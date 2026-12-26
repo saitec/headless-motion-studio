@@ -75,6 +75,7 @@ export const LOOKS = {
   // glass
   frosted: { glass: true, solid: true, color: '#e6f0ee', roughness: .42, frost: true, ior: 1.5, thickness: .8, wear: .2 },
   opal: { glass: true, solid: true, color: '#fbf3e6', roughness: .1, ior: 1.45, thickness: .8, milk: 1.6, milkColor: '#fff6ea', wear: .2 },
+  seeded: { glass: true, solid: true, color: '#bfe3d6', roughness: .02, ior: 1.52, thickness: .8, seeds: .5, wave: .6, wear: .3 },   // old hand-blown glass
   diamond: { glass: true, solid: true, color: '#ffffff', roughness: .01, ior: 2.42, dispersion: .012, thickness: 1, wear: 0 },   // needs facets, see kit.brilliant()
   ruby: { glass: true, solid: true, color: '#e0123a', roughness: .01, ior: 1.77, dispersion: .008, thickness: .5, wear: 0 },
   bubble: { glass: true, film: { kind: 'soap', nm: 420, vary: 260, gain: 3 }, roughness: .02, tint: 0, wear: 0 },

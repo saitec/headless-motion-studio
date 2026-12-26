@@ -44,6 +44,7 @@ Ideas and numbers were adapted into our own materials. Scenes and models were no
 | Small bumps that shade themselves | `relief` | `knit` `hammered` |
 | Frosted glass that blurs more with distance, milky glass | `frost` `milk` | `frosted` `opal` |
 | Cut stones with light bouncing inside | `facets`, `kit.brilliant` | `diamond` `ruby` |
+| Bubbles caught in glass | `seeds` | `seeded` |
 | Glass that throws a lighter shadow | `shade` | any solid glass |
 | Smoke and light beams | `haze` on the light | any look |
 
@@ -53,7 +54,7 @@ Ideas and numbers were adapted into our own materials. Scenes and models were no
 | --- | --- |
 | Reflections of nearby parts, colour spill, contact shade | Had it. Works from what is on screen, so it can't see behind things |
 | Film curve, bloom, grain, real lens | Had it |
-| Detail that fades as it gets too small to see | Had it for fine grain. New patterns fade by pixel size too, but a very fine weave can still shimmer |
+| Detail that fades as it gets too small to see | Had it for fine grain. New patterns fade by pixel size too |
 | Scratches | Fine hairlines only. No deep gouges with raised lips |
 | Shine with a long soft tail | Every softbox reflection has one. It isn't adjustable per material |
 
@@ -62,7 +63,7 @@ Ideas and numbers were adapted into our own materials. Scenes and models were no
 | Idea | Why |
 | --- | --- |
 | Bright patterns light makes through glass (caustics) | Needs a second light pass. Our glass shadow is lighter but plain grey |
-| Bubbles, seeds and cracks inside glass | Not built yet. The best next step |
+| Cracks inside glass | Not built yet. Bubbles are |
 | Double reflection and green edge of thick sheet glass | Not built yet |
 | Crumpled foil, frost crystals, lichen | Better as real geometry or a one-off texture |
 | Halftone and ink on paper | Belongs in the printed artwork, through `label` |

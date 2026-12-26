@@ -7,7 +7,7 @@ import { Fn, float, vec2, vec3, vec4, uniform, Loop, If, dot, cross, normalize, 
 import { softbox, softboxDiffuse, room, makeShadow, flagTerm, backdrop, ign } from './studio.js';
 import { maps } from './textures.js';
 import { LOOKS } from './looks.js';
-import { FINISH, ageing, wavy, peel, flakes, filmDepth, film, absorb, rgb, chalk, selfShade } from './detail.js';
+import { hash3, FINISH, ageing, wavy, peel, flakes, filmDepth, film, absorb, rgb, chalk, selfShade } from './detail.js';
 import { GRATING, blackbody } from './optics.js';
 
 export const LAYER = { solid: 0, glass: 1, caster: 3 };
@@ -101,7 +101,7 @@ export function createMaterials(S, { transmitted } = {}) {
       if (f === 'weave') { // plain, twill, satin or knit. a says which thread is on top
         const wm = T[{ plain: 'weave' }[o.weave || 'plain'] || o.weave], k = o.grain ?? 1, g = o.uvSpace ? texture(wm, uv().mul(vec2(...o.uvSpace))).toVar() : null, t = g ? null : tri(wm, pl, nl, s), b = g ? g.z : t.b, a = g ? g.w : t.a;
         if (g) { const sl = g.xy.sub(.5).mul(2); N.assign(normalize(N.add(Tw.mul(sl.x).add(Bw.mul(sl.y)).mul(.62 * k)))); } else { bump.addAssign(t.slope.mul(.6 * k)); c.relief = [wm, s, .012]; }
-        if (o.weft) albedo.assign(mix(rgb(o.weft), albedo, smoothstep(.3, .7, a)).mul(1)); if (o.fade) albedo.assign(mix(albedo, mix(albedo, vec3(.8), .5), smoothstep(.55, .95, b).mul(o.fade)));
+        if (o.weft) albedo.assign(mix(rgb(o.weft), albedo, mix(smoothstep(.3, .7, a), a, smoothstep(.12, .4, c.px.mul(s * (o.weave === 'twill' ? 16 : 24)))))) ; if (o.fade) albedo.assign(mix(albedo, mix(albedo, vec3(.8), .5), smoothstep(.55, .95, b).mul(o.fade)));
         const deep = o.gloss ? .75 : .35; albedo.mulAssign(float(deep).add(b.mul(1.4 - deep))); ao.mulAssign(mix(.5, 1, smoothstep(.1, .6, b)));
         c.lean = (o.weave === 'knit' ? a.sub(.5).mul(1.1) : b.sub(.6).mul(.35)).toVar(); if (o.fibre) c.fibreA = a.toVar(); aniso.assign(a.mul(2).sub(1).mul(aniso)); rough.addAssign(float(.5).sub(b).mul(.18));
       }
@@ -279,7 +279,18 @@ export function createMaterials(S, { transmitted } = {}) {
           const tint = exp(col.max(.002).log().mul(len.div(Th))).toVar(), milk = o.milk ? exp(len.mul(-o.milk)).toVar() : null;
           return (milk ? mix(haze.mul(rgb(o.milkColor || '#ffffff')).mul(.55), vis, milk) : vis).mul(tint).mul(float(1).sub(F).mul(.96));
         };
-        if (o.dispersion) { thru.assign(vec3(trace(eta * (1 + o.dispersion)).r, trace(eta).g, trace(eta * (1 - o.dispersion)).b)); } else thru.assign(trace(eta));
+        const seeds = () => { // air caught in the glass: each one is a small dark ring with the lamps mirrored in it, because light turns back at its edge
+          const d = normalize(modelWorldMatrix.transpose().mul(vec4(refract(V.negate(), Nc, float(eta)), 0)).xyz).toVar(), best = float(99).toVar(), nb = vec3(0, 0, 1).toVar(), rim = float(0).toVar();
+          for (const [cell, layers] of [[.34, 5], [.15, 4]]) for (let j = 0; j < layers; j++) {
+            const id = floor(pl.add(d.mul((j + .5) * cell * .9)).div(cell)).toVar(), h = hash3(id.add(cell * 91)).toVar(), rad = h.x.mul(h.x).mul(.15).add(.035).mul(cell).toVar(), at = id.add(.5).add(hash3(id.add(17)).sub(.5).mul(.55)).mul(cell).sub(pl).toVar(), along = dot(at, d).toVar(), off = d.mul(along).sub(at).toVar(), q = length(off).div(rad).toVar();
+            If(q.lessThan(1).and(h.z.lessThan(o.seeds)).and(along.greaterThan(rad)).and(along.lessThan(best)), () => { best.assign(along); nb.assign(off.div(rad).sub(d.mul(sqrt(max(q.mul(q).oneMinus(), 0))))); rim.assign(q); });
+          }
+          If(best.lessThan(90), () => {
+            const n = normalize(modelWorldMatrix.mul(vec4(nb, 0)).xyz).toVar(), dw = normalize(modelWorldMatrix.mul(vec4(d, 0)).xyz), r2 = reflect(dw, n).toVar(), bb = normalize(cross(r2, vec3(.3, 1, .2))).toVar(), tt = cross(bb, r2), e = room(S, r2, float(.1)).toVar(), F2 = smoothstep(.45, .8, rim).toVar();
+            Loop({ start: 0, end: S.count, type: 'int' }, ({ i }) => { e.addAssign(softbox(S, i, P, r2, tt, bb, float(.05), float(.05))); }); thru.assign(thru.mul(mix(.92, .12, F2)).add(e.mul(F2.mul(.8).add(.05))));
+          });
+        };
+        if (o.dispersion) { thru.assign(vec3(trace(eta * (1 + o.dispersion)).r, trace(eta).g, trace(eta * (1 - o.dispersion)).b)); } else thru.assign(trace(eta)); if (o.seeds) seeds();
         alpha = float(1);
       }
       const Fg = o.film ? film(o.film.kind || 'soap', filmDepth({ pl, px: float(.01) }, o.film), nv).mul(o.film.gain ?? 1).add(F.mul(.25)).toVar() : vec3(F);

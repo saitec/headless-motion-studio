@@ -74,7 +74,7 @@ Use a name from `looks.js`, then change what you like: `{ look: 'lacquer', color
 - **Shape of the surface:** `wave`, `dents`, `relief`
 - **Age:** `wear`, `chips`, `rust`, `patina`, `grime`, `polish`, `runs`, `stains`, `settle`, `prints`
 - **Water:** `wet`, `dew`
-- **Glass:** `frost`, `milk`, `film`, `shade` (how dark its shadow is)
+- **Glass:** `frost`, `milk`, `seeds` (air bubbles), `film`, `shade` (how dark its shadow is)
 - **Light, not material:** `haze` from 0 to 1, for example `R.light({ haze: .3 })`
 
 Two or three at a time look real. All of them look like a costume. `translucent` needs its thickness baked, which `R.add` does. A gem needs flat faces: `M.look('ruby', { facets: facetsOf(geometry) })`, after the shape is turned and moved. Fur is `kit.fur(geometry, M, { color, length })`.
