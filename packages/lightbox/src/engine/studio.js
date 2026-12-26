@@ -33,7 +33,9 @@ export function createStudioUniforms() {
 
 // Interleaved gradient noise in space, a golden-ratio style sequence in time: every pixel is
 // stratified over the sub-frames, so soft shadows and printed edges settle with very few of them.
-export const ign = (S, k = 0) => fract(fract(float(52.9829189).mul(fract(dot(screenCoordinate.xy.add(k * 17.13), vec2(.06711056, .00583715))))).add(S.seed.mul((.6180339887 + k * .13247179) % 1))).mul(S.noise);
+// How far each random channel moves per sub-frame. Channels used together need different steps, and each step has to spread 8 samples over the whole range: a small one leaves every pixel stuck in its own corner, which shows as grit that more samples do not remove.
+const STEP = { 3: .6180340, 5: .7548777, 11: .8191725, 13: .6710436, 17: .5497005, 19: .6180340, 29: .7548777, 31: .5698403, 71: .7548777, 73: .5698403 };
+export const ign = (S, k = 0) => fract(fract(float(52.9829189).mul(fract(dot(screenCoordinate.xy.add(k * 17.13), vec2(.06711056, .00583715))))).add(S.seed.mul(STEP[k] ?? .6180340))).mul(S.noise);
 
 export const backdrop = (S, uvN) => {
   const p = uvN.sub(.5).mul(vec2(min(S.aspect, 1), min(float(1).div(S.aspect), 1))).toVar();

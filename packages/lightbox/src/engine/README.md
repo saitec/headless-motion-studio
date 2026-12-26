@@ -58,7 +58,8 @@ The materials are not drop-in for a normal three.js scene. They write three imag
 | Cut gems with light bouncing inside | `materials.js`, `kit.js` | `facets`, `brilliant`, `facetsOf` |
 | Smoke and light beams | `renderer.js` | `haze` |
 | Ready finishes | `looks.js` | `LOOKS` |
-| Colour spilling between parts, reflections of neighbours | `renderer.js` | `transport` |
+| Colour spilling between parts | `renderer.js` | `transport` |
+| Reflections of neighbouring parts | `renderer.js` | `transport` traces, `pMirror` smooths |
 | Real lens blur, motion blur | `renderer.js` | `placeCamera`, `pTravel`, `gather` |
 | Bloom, film curve, grain | `renderer.js` | `film` |
 | Bevelled shapes, printed labels, sewn seams, fur | `kit.js` | `solid`, `revolve`, `label`, `stitches`, `fur` |
@@ -100,7 +101,7 @@ Enough to rebuild the look somewhere else.
 
 **7. Smear each small frame along its own movement.** Otherwise fast slides show as ghost lines. Order the shutter moments with a different sequence from the lens points, or moving blurred things draw corkscrews.
 
-**8. Hold down stray highlights.** In each small frame, no reflection pixel may be brighter than its second brightest neighbour. Do it before any blur, or thin metal edges turn into dashes.
+**8. Hold down stray highlights.** In each small frame, no reflection pixel may be brighter than its second brightest neighbour. Do it before any blur, or thin metal edges turn into dashes. Reflections of neighbouring parts need the same care: level the fine grain out of the normal before following the ray, throw away hits that slipped behind something or landed right next to the start, keep the result in its own layer and share it with neighbours that face the same way. Skip any of these and brushed metal looks dirty.
 
 **9. Finish like film.** Tiny bloom (.05) with a warm rim, a curve that compresses the brightest channel first so orange stays orange, a light vignette, and grain that is stronger in the dark.
 

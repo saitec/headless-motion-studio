@@ -11,6 +11,7 @@ import { Caustics } from './caustics.js';
 import { compileLighting } from './lighting.js';
 
 const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
+const tent = (x) => .85 * (x < .5 ? Math.sqrt(2 * x) - 1 : 1 - Math.sqrt(2 - 2 * x)); // pixels overlap their neighbours a little, as on film, so an edge thinner than one stays a line and not a string of beads
 const HF = THREE.HalfFloatType, FT = THREE.FloatType;
 
 export class Studio {
@@ -33,7 +34,7 @@ export class Studio {
     const rt = (o) => { const t = new THREE.RenderTarget(4, 4, { depthBuffer: false, type: HF, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, ...o }); return t; };
     this.g = rt({ count: 3, depthBuffer: true }); this.g.textures[1].type = FT; for (const i of [1, 2]) this.g.textures[i].minFilter = this.g.textures[i].magFilter = THREE.NearestFilter;
     this.glassRT = rt({ count: 2, depthBuffer: true }); this.backRT = rt({ depthBuffer: true, type: FT, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
-    this.lit = rt({}); this.raw = rt({}); const mip = { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter };
+    this.lit = rt({}); this.raw = rt({}); this.parts = rt({ count: 3, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); const mip = { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter };
     this.half = rt({ count: 2, ...mip }); for (const t of this.half.textures) { t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; }
     this.accum = rt({ type: HF }); this.glow = rt(mip);
     this.transmitted.depth = this.g.textures[1]; this.transmitted.color = this.half.textures[0]; this.transmitted.back = this.backRT.texture;
@@ -50,7 +51,7 @@ export class Studio {
     // --- bounce light, contact shade and reflections between parts ---
     const transport = Fn(() => {
       const st = screenUV.toVar(), A = texture(gA, st).toVar(), B = texture(gB, st).toVar(), C = texture(gC, st).toVar(), bg = backdrop(S, st).toVar();
-      const col = bg.toVar(), depth = B.z.toVar();
+      const col = bg.toVar(), depth = B.z.toVar(), mirror = vec4(0).toVar(), under = vec3(0).toVar(), clear = float(1).toVar();
       If(A.a.greaterThan(.5), () => {
         const P = vpos(st, depth).toVar(), N = normalize(toView(octDecode(B.xy))).toVar(), F = unpack3(B.w).toVar(); F.mulAssign(F); const rough = C.a.toVar();
         const rPx = clamp(U.giRadius.mul(U.p11).mul(.5).div(depth), .01, .3).toVar(), rot = ign(S, 3).mul(6.2832).toVar(), sh = ign(S, 5).toVar();
@@ -68,10 +69,13 @@ export class Studio {
         for (let y = -1; y < 2; y++) for (let x = -1; x < 2; x++) if (x || y) { const l = luminance(texture(gC, st.add(px.mul(vec2(x, y)))).level(0).rgb).toVar(); h2.assign(max(h2, min(h1, l))); h1.assign(max(h1, l)); }
         spec.mulAssign(min(1, h2.mul(1.05).add(.01).div(luminance(spec).add(1e-5))));
         // reflected neighbour, traced in view space with a roughness-wide jitter
-        const V = normalize(P).toVar(), Rv = reflect(V, N).toVar(), hitC = vec3(0).toVar(), hitW = float(0).toVar();
+        const V = normalize(P).toVar(), hitC = vec3(0).toVar(), hitW = float(0).toVar();
         If(rough.lessThan(.72).and(U.ssr.greaterThan(0)), () => {
+          // Fine grain already widens the highlight through roughness. Followed ray by ray it only makes neighbours look in unrelated directions, so level it out over a few pixels first.
+          const Ns = N.toVar(); for (let k = 0; k < 6; k++) { const an = rot.add(k * 2.39996), b = texture(gB, st.add(vec2(cos(an), sin(an)).mul(.8 + k * .45).mul(px))).level(0).toVar(), n = toView(octDecode(b.xy)).toVar(); Ns.addAssign(n.mul(smoothstep(.8, .95, dot(n, N))).mul(step(abs(b.z.sub(depth)), depth.mul(.01)))); } Ns.assign(normalize(Ns));
+          const Rv = reflect(V, Ns).toVar(), pix = depth.mul(2).div(U.p11.mul(U.res.y)).toVar();
           const j = vec3(ign(S, 11), ign(S, 13), ign(S, 17)).sub(.5).mul(2), dir = normalize(Rv.add(j.mul(rough.mul(rough).mul(.62)))).toVar(), st0 = ign(S, 19).toVar();
-          const maxD = float(1.7), steps = 18, prev = float(0).toVar(), found = float(0).toVar(), tHit = float(0).toVar(), org = P.add(N.mul(depth.mul(.0012))).toVar();
+          const maxD = float(1.7), steps = 18, prev = float(0).toVar(), found = float(0).toVar(), tHit = float(0).toVar(), org = P.add(Ns.mul(pix.mul(float(1).add(float(.6).div(max(dot(V, Ns).negate(), .12)))).add(depth.mul(.0008)))).toVar();
           Loop({ start: 0, end: steps, type: 'int' }, ({ i }) => {
             const f = float(i).add(st0).add(.35).div(steps), t = f.mul(f).mul(maxD).add(.004).toVar(), p = org.add(dir.mul(t)).toVar(), q = vuv(p).toVar();
             If(q.x.lessThan(0).or(q.x.greaterThan(1)).or(q.y.lessThan(0)).or(q.y.greaterThan(1)).or(p.z.greaterThan(-.05)), () => { Break(); });
@@ -81,33 +85,49 @@ export class Studio {
           });
           If(found.greaterThan(.5), () => {
             const lo = prev.toVar(), hi = tHit.toVar();
-            for (let i = 0; i < 4; i++) { const m = lo.add(hi).mul(.5).toVar(), p = org.add(dir.mul(m)).toVar(), z = texture(gB, vuv(p)).level(0).z, behind = p.z.negate().greaterThan(z).toVar(); hi.assign(select(behind, m, hi)); lo.assign(select(behind, lo, m)); }
-            const q = vuv(org.add(dir.mul(hi))).toVar(), hb = texture(gB, q).level(0), facing = dot(normalize(toView(octDecode(hb.xy))), dir).negate(), a = texture(gA, q).level(0);
+            for (let i = 0; i < 6; i++) { const m = lo.add(hi).mul(.5).toVar(), p = org.add(dir.mul(m)).toVar(), z = texture(gB, vuv(p)).level(0).z, behind = p.z.negate().greaterThan(z).toVar(); hi.assign(select(behind, m, hi)); lo.assign(select(behind, lo, m)); }
+            const end = org.add(dir.mul(hi)).toVar(), q = vuv(end).toVar(), hb = texture(gB, q).level(0), facing = dot(normalize(toView(octDecode(hb.xy))), dir).negate(), a = texture(gA, q).level(0);
             // a rough reflection is a soft one: average a small ring round the hit, wider with roughness and distance
-            const ring = rough.mul(rough).mul(hi).mul(U.p11).mul(.16).div(depth).toVar(), hc = vec3(0).toVar(); for (let k = 0; k < 4; k++) { const an = rot.add(k * 1.5708), qq = q.add(vec2(cos(an).mul(U.res.y.div(U.res.x)), sin(an)).mul(ring)); hc.addAssign(texture(gA, qq).level(0).rgb.add(texture(gC, qq).level(0).rgb).min(12).mul(.25)); }
+            const ring = rough.mul(rough).mul(hi).mul(U.p11).mul(.16).div(depth).add(px.y).toVar(), hc = vec3(0).toVar(), hk = float(0).toVar(); for (let k = 0; k < 4; k++) { const an = rot.add(k * 1.5708), qq = q.add(vec2(cos(an).mul(U.res.y.div(U.res.x)), sin(an)).mul(ring)); const tap = texture(gA, qq).level(0).rgb.add(texture(gC, qq).level(0).rgb).min(12).toVar(), w = float(1).div(luminance(tap).mul(rough.mul(3)).add(1)); hc.addAssign(tap.mul(w)); hk.addAssign(w); } hc.divAssign(hk);
             const edge = min(min(q.x, float(1).sub(q.x)), min(q.y, float(1).sub(q.y)));
             const cap = mix(12, 1.1, smoothstep(.12, .42, rough)); hitC.assign(hc.mul(min(1, cap.div(luminance(hc).add(1e-4))))); // rough metal: stop single bright hits showing as specks
-            hitW.assign(smoothstep(-.05, .2, facing).mul(smoothstep(0, .05, edge)).mul(smoothstep(.72, .45, rough)).mul(smoothstep(1.7, 1.1, hi)).mul(a.a));
+            const gap = end.z.negate().sub(hb.z), slack = pix.mul(4).add(.012); // a real hit closes to nothing; a ray that slipped behind something does not
+            hitW.assign(smoothstep(slack.mul(2.5), slack, gap).mul(smoothstep(pix.mul(2), pix.mul(6), hi)).mul(smoothstep(0, .25, facing)).mul(smoothstep(0, .05, edge)).mul(smoothstep(.72, .45, rough)).mul(smoothstep(1.7, 1.1, hi)).mul(a.a));
           });
         });
         const so = mix(float(1), saturate(ao.mul(1.15)), smoothstep(.06, .5, rough));
-        spec.assign(mix(spec.mul(so), hitC.mul(F), hitW.mul(U.ssr)));
+        spec.mulAssign(so); under.assign(spec); mirror.assign(vec4(hitC, 1).mul(hitW.mul(U.ssr))); // laid over the highlight in the next pass, once it is smooth
         const l = luminance(diffuse), albedoish = diffuse.div(l.add(.02)).min(3);
         col.assign(diffuse.mul(ao).add(spec).add(bounce.mul(k * 1.15).mul(U.gi).mul(mix(albedoish.mul(l.add(.03).min(.6)), F.mul(.5), saturate(luminance(F).mul(1.4))))));
       });
       const G = texture(this.glassRT.textures[0], st).toVar(), Gd = texture(this.glassRT.textures[1], st).toVar();
-      col.assign(col.mul(float(1).sub(G.a)).add(G.rgb));
+      col.assign(col.mul(float(1).sub(G.a)).add(G.rgb)); clear.assign(float(1).sub(G.a));
       If(S.haze.greaterThan(0), () => { // smoke: one point along each line of sight per sub-frame, lit by every lamp and shadowed by the object, so beams appear
         const from = max(U.focus.sub(5), .2).toVar(), to = min(select(A.a.greaterThan(.5), depth, 1000), from.add(10)).toVar(), run = max(to.sub(from), 0).toVar(), t = ign(S, 61).mul(run).toVar(), X = U.camW.mul(vec4(vpos(st, from.add(t)), 1)).xyz.toVar(), look = normalize(X.sub(U.camW.mul(vec4(0, 0, 0, 1)).xyz)).toVar(), lit = vec3(0).toVar();
         const L0 = normalize(S.pos.element(0).xyz.sub(X)), L1 = normalize(S.pos.element(1).xyz.sub(X)), k0 = hazeKey(X, L0).mul(flagTerm(S, X)).toVar(), k1 = hazeRim(X, L1).toVar();
         Loop({ start: 0, end: S.count, type: 'int' }, ({ i }) => { const L = normalize(S.pos.element(i).xyz.sub(X)).toVar(), f = saturate(dot(look, L)); lit.addAssign(softboxDiffuse(S, i, X, L).mul(float(.35).add(pow(f, 6).mul(1.6))).mul(select(i.equal(0), k0, select(i.equal(1), k1, 1)))); });
-        col.assign(col.mul(exp(S.haze.mul(run).negate())).add(lit.mul(S.hazeColor).mul(S.haze).mul(run).mul(exp(S.haze.mul(t).negate()))));
+        clear.mulAssign(exp(S.haze.mul(run).negate())); col.assign(col.mul(exp(S.haze.mul(run).negate())).add(lit.mul(S.hazeColor).mul(S.haze).mul(run).mul(exp(S.haze.mul(t).negate()))));
       });
       const z = mix(select(A.a.greaterThan(.5), depth, 1000), Gd.x.div(max(Gd.w, .001)), step(.05, Gd.x));
       const coc = clamp(z.sub(U.focus).div(z).mul(U.coc), U.maxCoc.negate(), U.maxCoc); // signed pixels
-      return vec4(min(col, 60), coc);
-    })();
-    this.pTransport = quad(transport);
+      return mat4(vec4(min(col, 60), coc), mirror, vec4(min(under, 60), clear), vec4(0));
+    })().toVar();
+    this.pTransport = quad(outputStruct(transport.element(0), transport.element(1), transport.element(2)));
+
+    // --- reflections between parts, smoothed along the surface ---
+    // One ray per pixel is a coin toss wherever a reflection ends. Share the answer with neighbours that face the same way, further on rougher surfaces, then swap it for the highlight it hides.
+    this.pMirror = quad(Fn(() => {
+      const [t0, t1, t2] = this.parts.textures, st = screenUV.toVar(), c = texture(t0, st).toVar(), B = texture(gB, st).toVar(), own = texture(t1, st).toVar();
+      If(B.z.greaterThan(0), () => {
+        const rough = texture(gC, st).a, N = octDecode(B.xy).toVar(), F = unpack3(B.w).toVar(), h = texture(t2, st).toVar(), R = smoothstep(.04, .4, rough).mul(6).add(.6).mul(U.res.y.div(1280)).toVar(), rot = ign(S, 23).mul(6.2832).toVar(), sum = own.toVar(), tot = float(1).toVar(), n = 14;
+        for (let i = 0; i < n; i++) {
+          const a = rot.add(i * 2.39996), q = st.add(vec2(cos(a), sin(a)).mul(R.mul(Math.sqrt((i + .7) / n))).mul(px)).toVar(), b = texture(gB, q).toVar();
+          const w = smoothstep(.86, .97, dot(octDecode(b.xy), N)).mul(step(abs(b.z.sub(B.z)), B.z.mul(.012))).mul(step(abs(texture(gC, q).a.sub(rough)), .15)).toVar(); sum.addAssign(texture(t1, q).mul(w)); tot.addAssign(w);
+        }
+        sum.divAssign(tot); c.rgb.assign(max(c.rgb.add(sum.rgb.mul(F.mul(F)).sub(h.rgb.mul(sum.a)).mul(h.a)), 0));
+      });
+      return c;
+    })());
 
     // copy of the opaque image for refraction, reusing the half-res mip chain
     const c0 = Fn(() => { const a = texture(gA, screenUV), c = texture(gC, screenUV); const v = select(a.a.greaterThan(.5), a.rgb.add(c.rgb), backdrop(S, screenUV)); return vec4(v, a.a); })();
@@ -191,7 +211,7 @@ export class Studio {
   setSize(w = 540, h = 960) {
     this.width = w; this.height = h; this.renderer.setSize(w, h, false);
     const a = Math.max(8, Math.round(w * this.scale / 2) * 2), b = Math.max(8, Math.round(h * this.scale / 2) * 2);
-    for (const t of [this.g, this.glassRT, this.backRT, this.lit, this.raw]) t.setSize(a, b);
+    for (const t of [this.g, this.glassRT, this.backRT, this.lit, this.raw, this.parts]) t.setSize(a, b);
     this.half.setSize(a / 2, b / 2); this.accum.setSize(w, h); this.outRT?.setSize(w, h); this.glow.setSize(Math.ceil(w / 2), Math.ceil(h / 2));
     this.u.res.value.set(a, b); this.u.out.value.set(w, h); this.S.aspect.value = w / h; this.camera.aspect = w / h; this.dirty();
   }
@@ -249,7 +269,7 @@ export class Studio {
     c.layers.set(LAYER.solid); r.render(this.scene, c); r.autoClear = true;
   }
   // Render sub-frame i of N. `onTime` lets the reel move the scene inside the shutter interval.
-  lens(i, N) { if (N < 2) return [0, 0, 0, 0]; const q = Math.sqrt((i + .5) / N), a = i * 2.399963 + (this.rot || 0); return [q * Math.cos(a), q * Math.sin(a), halton(i + 1, 2) - .5, halton(i + 1, 3) - .5]; }
+  lens(i, N) { if (N < 2) return [0, 0, 0, 0]; const q = Math.sqrt((i + .5) / N), a = i * 2.399963 + (this.rot || 0); return [q * Math.cos(a), q * Math.sin(a), tent(halton(i + 1, 2)), tent(halton(i + 1, 3))]; }
   // Where the object is on screen right now, for this lens position. `mover` is the group the reel is moving.
   pose(i, N) { this.placeCamera(...this.lens(i, N)); const c = this.camera, m = new THREE.Matrix4().multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); if (this.mover) { this.mover.updateMatrixWorld(true); m.multiply(this.mover.matrixWorld); } return m; }
   subframe(i, N, path) {
@@ -266,8 +286,8 @@ export class Studio {
     } else if (!this.glassClear) { c.layers.set(7); r.setRenderTarget(this.glassRT); r.render(this.scene, c); this.glassClear = true; }
     if (path) { // view space now -> object space -> the screen at either end of the interval
       const back = new THREE.Matrix4(); if (this.mover) back.copy(this.mover.matrixWorld).invert(); back.multiply(c.matrixWorld); U.pathA.value.multiplyMatrices(path[0], back); U.pathB.value.multiplyMatrices(path[1], back);
-      r.setRenderTarget(this.raw); this.pTransport.render(r); r.setRenderTarget(this.lit); this.pTravel.render(r);
-    } else { r.setRenderTarget(this.lit); this.pTransport.render(r); }
+      r.setRenderTarget(this.parts); this.pTransport.render(r); r.setRenderTarget(this.raw); this.pMirror.render(r); r.setRenderTarget(this.lit); this.pTravel.render(r);
+    } else { r.setRenderTarget(this.parts); this.pTransport.render(r); r.setRenderTarget(this.lit); this.pMirror.render(r); }
     r.setRenderTarget(this.half); this.pHalf.render(r);
     r.autoClear = i === 0; r.setRenderTarget(this.accum); this.pGather.render(r); r.autoClear = true;
   }
