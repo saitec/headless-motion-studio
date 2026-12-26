@@ -5,6 +5,8 @@ import * as THREE from 'three/webgpu';
 import { Fn, float, vec2, vec3, vec4, uniform, uniformArray, Loop, If, int, dot, cross, normalize, atan, tanh, exp, max, min, mix,
   smoothstep, length, sqrt, abs, select, clamp, saturate, texture, sin, cos, fract, screenCoordinate, inverseSqrt } from 'three/tsl';
 
+import { bentTarget } from './caustics.js';
+
 export const MAX_LIGHTS = 9;
 const v4s = (n) => Array.from({ length: n }, () => new THREE.Vector4());
 
@@ -25,7 +27,7 @@ export function createStudioUniforms() {
     aspect: uniform(1),
     haze: uniform(0), hazeColor: uniform(new THREE.Color(1, 1, 1)),   // smoke in the room, per unit of depth
     seed: uniform(0), noise: uniform(1),
-    shadow: [0, 1].map(() => ({ rt: shadowRT(), mat: uniform(new THREE.Matrix4()), eye: uniform(new THREE.Vector3()), radius: uniform(.5), texel: uniform(1), on: uniform(1) })),
+    shadow: [0, 1].map(() => ({ rt: shadowRT(), bent: bentTarget(), glass: uniform(0), mat: uniform(new THREE.Matrix4()), eye: uniform(new THREE.Vector3()), radius: uniform(.5), texel: uniform(1), on: uniform(1) })),
   };
 }
 
@@ -110,6 +112,20 @@ export const makeShadow = (S, k) => {
     result.assign(mix(float(1), lit.div(n), inside.mul(s.on)));
     });
     return result;
+  })();
+};
+// The same shadow in colour, plus the light that solid glass bends onto this point. For surfaces; glass itself uses makeShadow.
+export const makeLight = (S, k) => {
+  const s = S.shadow[k], plain = makeShadow(S, k);
+  return (P, N) => Fn(() => {
+    const out = vec3(plain(P, N)).toVar();
+    If(s.glass.greaterThan(.5), () => {
+      const c = s.mat.mul(vec4(P, 1)).toVar(), uv = vec2(c.x.div(c.w).mul(.5).add(.5), float(.5).sub(c.y.div(c.w).mul(.5))).toVar(), ref = length(s.eye.sub(P)).sub(.01), sum = vec3(0).toVar(), n = 4;
+      const inside = select(max(abs(uv.x.sub(.5)), abs(uv.y.sub(.5))).lessThan(.497), 1, 0);
+      for (let i = 0; i < n; i++) { const a = ign(S, k + 41).mul(6.2832).add(i * 2.39996), t = texture(s.bent.texture, uv.add(vec2(cos(a), sin(a)).mul(Math.sqrt((i + .5) / n) * .0016))).level(0).toVar(); sum.addAssign(t.rgb.add(select(t.a.lessThan(ref), 0, 1))); }
+      out.mulAssign(mix(vec3(1), sum.div(n), inside));
+    });
+    return out;
   })();
 };
 export const flagTerm = (S, P) => smoothstep(S.flagSoft.negate(), S.flagSoft, dot(P, S.flag.xyz).sub(S.flag.w));

@@ -54,6 +54,7 @@ The materials are not drop-in for a normal three.js scene. They write three imag
 | Paint flakes, orange peel, chalky surfaces | `detail.js` | `flakes`, `peel`, `chalk` |
 | Woven, twill, satin and knitted cloth | `textures.js` | `loom`, `knit` |
 | Glass that bends light | `materials.js` | `buildGlass` |
+| Bright patterns light throws through glass | `caustics.js`, `studio.js` | `Caustics`, `makeLight` |
 | Cut gems with light bouncing inside | `materials.js`, `kit.js` | `facets`, `brilliant`, `facetsOf` |
 | Smoke and light beams | `renderer.js` | `haze` |
 | Ready finishes | `looks.js` | `LOOKS` |
@@ -74,7 +75,7 @@ Use a name from `looks.js`, then change what you like: `{ look: 'lacquer', color
 - **Shape of the surface:** `wave`, `dents`, `relief`
 - **Age:** `wear`, `chips`, `rust`, `patina`, `grime`, `polish`, `runs`, `stains`, `settle`, `prints`
 - **Water:** `wet`, `dew`
-- **Glass:** `frost`, `milk`, `seeds` (air bubbles), `film`, `shade` (how dark its shadow is)
+- **Glass:** `frost`, `milk`, `seeds` (air bubbles), `film`, `shade` (light lost on the way through). For sharp patterns on a table use the `lamp` preset, a big softbox blurs them as it would in real life
 - **Light, not material:** `haze` from 0 to 1, for example `R.light({ haze: .3 })`
 
 Two or three at a time look real. All of them look like a costume. `translucent` needs its thickness baked, which `R.add` does. A gem needs flat faces: `M.look('ruby', { facets: facetsOf(geometry) })`, after the shape is turned and moved. Fur is `kit.fur(geometry, M, { color, length })`.
@@ -113,7 +114,7 @@ Enough to rebuild the look somewhere else.
 
 - **Size:** objects are 3 to 4 units tall, centred on the origin, front facing +z. Grain, lens and shadows are tuned to that. `R.add` scales for you unless you pass `keep`.
 - **Camera:** `az`, `el` in degrees, `dist` 9 to 12, `fov` about 24. `fstop` 1.8 for close-ups, 2.4 to 5 for the whole object. `focus` is a `THREE.Vector3` or a distance.
-- **Light:** `dark` from -.5 (fully lit) to 1 (almost only orange). Presets: `signature`, `packshot`, `rim`, `dramatic`, `gel`, `golden`. For a bright shop picture use `packshot` with the `mist` backdrop.
+- **Light:** `dark` from -.5 (fully lit) to 1 (almost only orange). Presets: `signature`, `packshot`, `rim`, `dramatic`, `gel`, `golden`, `lamp`. For a bright shop picture use `packshot` with the `mist` backdrop.
 - **Samples:** 8 for video, 16 to 24 for a still.
 
 ## What makes a model hold up

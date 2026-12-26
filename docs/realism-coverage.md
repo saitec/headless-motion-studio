@@ -45,8 +45,13 @@ Ideas and numbers were adapted into our own materials. Scenes and models were no
 | Frosted glass that blurs more with distance, milky glass | `frost` `milk` | `frosted` `opal` |
 | Cut stones with light bouncing inside | `facets`, `kit.brilliant` | `diamond` `ruby` |
 | Bubbles caught in glass | `seeds` | `seeded` |
-| Glass that throws a lighter shadow | `shade` | any solid glass |
+| Bright coloured patterns light makes through glass (caustics) | `caustics.js` | `crystal` `ruby` with the `lamp` light |
+| Glass where you see the far wall bend | `materials.js` | `glass` `crystal` |
 | Smoke and light beams | `haze` on the light | any look |
+
+![Seeded glass, ruby and crystal on a table](realism/glass.jpg)
+
+The light through a glass ball was compared with exact ray tracing: the falloff from the centre to the edge of the shadow agrees closely. It follows light through two walls, so patterns from many bounces inside a gem, or from one glass through another, are missing.
 
 ## Already there, or there in part
 
@@ -62,7 +67,6 @@ Ideas and numbers were adapted into our own materials. Scenes and models were no
 
 | Idea | Why |
 | --- | --- |
-| Bright patterns light makes through glass (caustics) | Needs a second light pass. Our glass shadow is lighter but plain grey |
 | Cracks inside glass | Not built yet. Bubbles are |
 | Double reflection and green edge of thick sheet glass | Not built yet |
 | Crumpled foil, frost crystals, lichen | Better as real geometry or a one-off texture |

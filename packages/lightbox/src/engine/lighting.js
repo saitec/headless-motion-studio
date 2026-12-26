@@ -24,6 +24,9 @@ export const PRESETS = {
   // Two-colour gel look for tech and music.
   gel: { exposure: 1.05, room: [.014, .010, .012], flag: null, lights: [
     box(-54, 26, 6.6, 2.4, 4.8, 3.4, { color: '#7fa8ff', roll: 8, hot: 1 }), box(124, 26, 6, 1.1, 5.4, 15, { color: '#ff4d6a' }), box(40, 50, 7.4, 3, 1.6, 2.8, { color: '#fff4ea' }), box(-150, -8, 6, 1, 5, 11, { color: '#3b6bff' }), box(4, 82, 7, 6, .8, 1.6, { color: '#ffd9e2' }), box(52, -6, 7, 1.6, 5, .5, { color: '#ff6f8a', hot: 1 }) ] },
+  // One small bare lamp, for sharp shadows and the bright lines glass throws on a table.
+  lamp: { exposure: 1, room: [.05, .04, .035], flag: null, lights: [
+    box(-140, 42, 9, .5, .5, 620, { color: '#fff0dc', hot: 0 }), box(112, -20, 6, 3, 4, 1.6, { color: '#ff6a1c', hot: 1 }), box(40, 30, 7, 3, 5, 1, { hot: 1 }), box(-52, 14, 7, 3, 5, .8, { color: '#e6eeff', hot: 1 }) ] },
   // Late sun through a window.
   golden: { exposure: 1, room: [.075, .045, .022], flag: { az: 40, el: 30, at: -.6, soft: 1.4 }, lights: [
     box(54, 30, 7.6, 2.8, 3.4, 9, { color: '#ffd2a0', roll: 6 }), box(-138, 34, 6, 1.2, 5, 6, { color: '#cfe0ff' }), box(-54, 8, 7, 3, 5, .7, { color: '#cbdcff', hot: 1 }), box(0, 82, 7, 5, 1.2, 1.8, { color: '#ffe7c9' }), box(146, -4, 6.4, 1, 5, 8, { color: '#ff9550' }) ] },

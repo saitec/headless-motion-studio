@@ -2,9 +2,9 @@
 // Usage: const M = createMaterials(S); const mat = M.make({ color, metalness, roughness, finish, ... })
 import * as THREE from 'three/webgpu';
 import { Fn, float, vec2, vec3, vec4, uniform, Loop, If, dot, cross, normalize, max, min, mix, pow, abs, smoothstep, length, sqrt, exp, reflect, refract,
-  select, clamp, saturate, texture, floor, sign, fract, sin, cos, atan, property, outputStruct, positionWorld, positionGeometry, normalWorldGeometry, normalGeometry, modelWorldMatrix, cameraPosition,
+  select, textureSize, clamp, saturate, texture, floor, sign, fract, sin, cos, atan, property, outputStruct, positionWorld, positionGeometry, normalWorldGeometry, normalGeometry, modelWorldMatrix, cameraPosition,
   uniformArray, cameraViewMatrix, faceDirection, attribute, uv, screenUV, dFdx, dFdy, Discard, vertexColor, step, mat3, mat4, luminance, fwidth, log2 } from 'three/tsl';
-import { softbox, softboxDiffuse, room, makeShadow, flagTerm, backdrop, ign } from './studio.js';
+import { softbox, softboxDiffuse, room, makeShadow, makeLight, flagTerm, backdrop, ign } from './studio.js';
 import { maps } from './textures.js';
 import { LOOKS } from './looks.js';
 import { hash3, FINISH, ageing, wavy, peel, flakes, filmDepth, film, absorb, rgb, chalk, selfShade } from './detail.js';
@@ -21,7 +21,7 @@ export const unpack3 = (f) => { const z = floor(f.div(16384)), r = f.sub(z.mul(1
 const dfg = (nv, r) => { const c0 = vec4(-1, -.0275, -.572, .022), c1 = vec4(1, .0425, 1.04, -.04), q = c0.mul(r).add(c1).toVar(); const a = min(q.x.mul(q.x), pow(2, nv.mul(-9.28))).mul(q.x).add(q.y); return vec2(-1.04, 1.04).mul(a).add(q.zw); };
 
 export function createMaterials(S, { transmitted } = {}) {
-  const T = maps(), keyShadow = makeShadow(S, 0), rimShadow = makeShadow(S, 1);
+  const T = maps(), keyShadow = makeShadow(S, 0), keyLight = makeLight(S, 0), rimLight = makeLight(S, 1);
 
   // Object-space triplanar lookup with one fetch: the projection axis is picked per pixel in proportion to
   // its weight, and sub-frame averaging turns that into a smooth blend. Returns slope (object space), b, a.
@@ -171,7 +171,7 @@ export function createMaterials(S, { transmitted } = {}) {
         s1 = sIn.mul(exp(an.mul(-1.7))).toVar(); s2 = sIn.mul(exp(an.mul(1.35))).toVar();
       } else { const side = cross(N, V); Lb = normalize(side.add(vec3(1e-5, 2e-5, 0))).toVar(); Lt = normalize(cross(Lb, R)).toVar(); s1 = sIn.toVar(); s2 = sOut.toVar(); }
       const horizon = saturate(float(1.05).add(dot(R, Ng).mul(1.6))).toVar();
-      const flag = flagTerm(S, P).toVar(), k0 = keyShadow(P, Ng).mul(flag).toVar(), k1 = rimShadow(P, Ng).toVar(), kc = ao.mul(mix(1, flag, S.flagAll)).toVar();
+      const flag = flagTerm(S, P).toVar(), k0 = keyLight(P, Ng).mul(flag).toVar(), k1 = rimLight(P, Ng).toVar(), kc = ao.mul(mix(1, flag, S.flagAll)).toVar();
       const spec = vec3(0).toVar(), dif = vec3(0).toVar(), coatS = vec3(0).toVar(), shn = vec3(0).toVar();
       const tr = o.translucent, thick = tr ? select(bake.z.greaterThan(0), bake.z, float(tr.thickness ?? .3)).mul(c.density ?? 1).toVar() : null, soft = tr ? vec3(...(tr.soft ?? [.32, .2, .14])) : null, through = tr ? absorb(rgb(tr.color ?? o.color), thick.div(tr.depth ?? .25)).toVar() : null, back = vec3(0).toVar();
       const fl = o.flakes ? flakes(c, o.flakes === true ? {} : o.flakes) : null, glint = vec3(0).toVar(), fib = vec3(0).toVar(), rainbow = vec3(0).toVar();
@@ -180,7 +180,7 @@ export function createMaterials(S, { transmitted } = {}) {
       const self = c.relief && (o.relief ?? 0) > 0 ? mix(1, selfShade(c, normalize(S.pos.element(0).xyz.sub(P))), o.relief).toVar() : null; if (self) k0.mulAssign(self);
       const useCoat = !!o.clearcoat, Rc = useCoat ? reflect(V.negate(), coatN).toVar() : null, ca = coatR.mul(coatR);
       Loop({ start: 0, end: S.count, type: 'int' }, ({ i }) => {
-        const vis = select(i.equal(0), k0, select(i.equal(1), k1, select(i.greaterThan(2), kc, ao))).toVar();
+        const vis = select(i.equal(0), k0, select(i.equal(1), k1, vec3(select(i.greaterThan(2), kc, ao)))).toVar();
         spec.addAssign(softbox(S, i, P, R, Lt, Lb, s1, s2).mul(vis));
         const L = normalize(S.pos.element(i).xyz.sub(P)).toVar();
         if (!allMetal) {
@@ -217,8 +217,8 @@ export function createMaterials(S, { transmitted } = {}) {
       }
       if (o.floor) { // infinite sweep: only relative light and shadow, so it merges with the backdrop
         const bg = backdrop(S, screenUV).toVar(), open = vec3(0).toVar(), lit = vec3(0).toVar();
-        Loop({ start: 0, end: S.count, type: 'int' }, ({ i }) => { const E = softboxDiffuse(S, i, P, N).toVar(); open.addAssign(E); lit.addAssign(E.mul(select(i.equal(0), k0.div(max(flag, .05)).min(1), select(i.equal(1), k1, 1)))); });
-        const amb = room(S, N, float(1)).add(.02), ratio = luminance(lit.add(amb)).div(luminance(open.add(amb))), fade = smoothstep(o.floor.radius, o.floor.radius * .45, length(P.xz)).toVar();
+        Loop({ start: 0, end: S.count, type: 'int' }, ({ i }) => { const E = softboxDiffuse(S, i, P, N).toVar(); open.addAssign(E); lit.addAssign(E.mul(select(i.equal(0), k0.div(max(flag, .05)).min(vec3(8)), select(i.equal(1), k1, vec3(1))))); });
+        const amb = room(S, N, float(1)).add(.02), all = luminance(open.add(amb)), ratio = vec3(luminance(lit.add(amb)).div(all)).add(max(lit.sub(open), 0).div(all).mul(.6)), fade = smoothstep(o.floor.radius, o.floor.radius * .45, length(P.xz)).toVar();
         base.assign(bg.mul(mix(1, ratio, fade.mul(o.floor.shadow ?? .9)))); specular.assign(vec3(0)); refl.assign(vec3(o.floor.reflect ?? .16).mul(float(1).sub(nv).pow(2).mul(1.6).add(.55)).mul(fade)); effR.assign(o.floor.rough ?? .3); emit.assign(vec3(0));
         N.assign(Ng);
       }
@@ -266,8 +266,17 @@ export function createMaterials(S, { transmitted } = {}) {
       } else if (o.solid) {
         const eta = 1 / (o.ior ?? 1.5), Th = o.thickness ?? .3, col = vec3(U.color);
         const trace = (e) => {
-          const d1 = normalize(refract(V.negate(), Nc, float(e))).toVar(), back = texture(transmitted.back, screenUV.add(cameraViewMatrix.mul(vec4(d1, 0)).xy.mul(vec2(1, -1)).mul(Th * .1))).toVar();
-          const len = select(back.w.greaterThan(0), clamp(back.w.sub(depth), .02, Th * 3), Th).toVar(), P2 = P.add(d1.mul(len)).toVar(), N2 = select(back.w.greaterThan(0), normalize(back.xyz.add(1e-5)), Nc.negate().mul(-1)).toVar();
+          const d1 = normalize(refract(V.negate(), Nc, float(e))).toVar(), len = float(Th).toVar(), N2 = Nc.negate().toVar();
+          const Pv = cameraViewMatrix.mul(vec4(P, 1)).xyz.toVar(), dv = cameraViewMatrix.mul(vec4(d1, 0)).xyz.toVar(), blend = vec2(ign(S, 71), ign(S, 73)).sub(.5).div(vec2(textureSize(texture(transmitted.back), 0))).toVar(); // half a pixel of wander, which averages to a smooth lookup
+          const flatAt = (q) => vec2(q.x.mul(transmitted.p00), q.y.mul(transmitted.p11)).div(q.z.negate()), wallAt = (nd) => texture(transmitted.back, clamp(nd.mul(vec2(.5, -.5)).add(.5).add(blend), .001, .999)).level(0);
+          // find the far wall: step along the ray until it is behind the glass, halve the gap, then meet the wall's plane
+          const lo = float(0).toVar(), hi = float(-1).toVar(), past = (t) => { const q = Pv.add(dv.mul(t)).toVar(), h = wallAt(flatAt(q)).w; return h.lessThanEqual(0).or(q.z.negate().greaterThan(h)); };
+          for (let j = 1; j <= 9; j++) { const t = float(4 * (j / 9) ** 1.6).toVar(); If(hi.lessThan(0), () => { If(past(t), () => { hi.assign(t); }).Else(() => { lo.assign(t); }); }); }
+          If(hi.lessThan(0), () => { hi.assign(4); });
+          for (let j = 0; j < 5; j++) { const t = lo.add(hi).mul(.5).toVar(); If(past(t), () => { hi.assign(t); }).Else(() => { lo.assign(t); }); }
+          const nd = flatAt(Pv.add(dv.mul(lo))).toVar(), hit = wallAt(nd).toVar(); len.assign(max(lo.add(hi).mul(.5), .02));
+          If(hit.w.greaterThan(0), () => { const n = normalize(hit.xyz.add(1e-5)).toVar(), wall = vec3(nd.x.div(transmitted.p00), nd.y.div(transmitted.p11), -1).mul(hit.w), nv2 = cameraViewMatrix.mul(vec4(n, 0)).xyz, dn = dot(dv, nv2).toVar(); N2.assign(n); If(dn.greaterThan(.1), () => { len.assign(clamp(dot(wall.sub(Pv), nv2).div(dn), lo.sub(.05).max(.02), hi.add(.05))); }); });
+          const P2 = P.add(d1.mul(len)).toVar();
           const cosi = dot(d1, N2), kk = float(1).sub(float(1 / (e * e)).mul(float(1).sub(cosi.mul(cosi)))).toVar();
           const d2 = select(kk.greaterThan(0), refract(d1, N2.negate(), float(1 / e)), reflect(d1, N2)).toVar();
           const q = P2.add(d2.mul(.35)), cv = cameraViewMatrix.mul(vec4(q, 1)).toVar(), st = vec2(cv.x.mul(transmitted.p00), cv.y.mul(transmitted.p11)).div(cv.z.negate()).mul(vec2(.5, -.5)).add(.5);

@@ -7,6 +7,7 @@ import { Fn, float, vec2, vec3, vec4, uniform, uniformArray, dot, normalize, max
   screenUV, screenCoordinate, positionWorld, cameraPosition, normalWorldGeometry, cameraViewMatrix, reflect, Loop, If, Break, outputStruct, property, luminance, log2, step, mat3, mat4, textureSize, int, cross, uv } from 'three/tsl';
 import { createStudioUniforms, backdrop, ign, MAX_LIGHTS, makeShadow, flagTerm, softboxDiffuse } from './studio.js';
 import { octDecode, unpack3, LAYER } from './materials.js';
+import { Caustics } from './caustics.js';
 import { compileLighting } from './lighting.js';
 
 const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
@@ -22,7 +23,7 @@ export class Studio {
     this.view = { az: 30, el: 15, roll: 0, dist: 7, fov: 24, target: new THREE.Vector3(), focus: null, fstop: 2.8 };
     this.light = null; this.scale = scale; this.samples = 1; this.index = 0; this.sum = 0;
     const u = (v, t) => uniform(v, t);
-    this.panes = []; this.u = { focus: u(7), coc: u(0), maxCoc: u(60), residual: u(1), clean: u(.2), res: u(new THREE.Vector2(1, 1)), p00: u(1), p11: u(1), p02: u(0), p12: u(0), cam: u(new THREE.Matrix4()), camW: u(new THREE.Matrix4()), exposure: u(1), inv: u(1), bloom: u(.05), vignette: u(.32), grain: u(.018), aberration: u(.0009), giRadius: u(.55), gi: u(1), ssr: u(1), out: u(new THREE.Vector2(1, 1)), sharpen: u(.18), fade: u(1), pathA: u(new THREE.Matrix4()), pathB: u(new THREE.Matrix4()), halation: u(.35), saturation: u(1.04), contrast: u(1.16) };
+    this.u = { focus: u(7), coc: u(0), maxCoc: u(60), residual: u(1), clean: u(.2), res: u(new THREE.Vector2(1, 1)), p00: u(1), p11: u(1), p02: u(0), p12: u(0), cam: u(new THREE.Matrix4()), camW: u(new THREE.Matrix4()), exposure: u(1), inv: u(1), bloom: u(.05), vignette: u(.32), grain: u(.018), aberration: u(.0009), giRadius: u(.55), gi: u(1), ssr: u(1), out: u(new THREE.Vector2(1, 1)), sharpen: u(.18), fade: u(1), pathA: u(new THREE.Matrix4()), pathB: u(new THREE.Matrix4()), halation: u(.35), saturation: u(1.04), contrast: u(1.16) };
     this.transmitted = { depth: null, color: null, back: null, p00: this.u.p00, p11: this.u.p11 };
     this.outRT = offscreen ? new THREE.RenderTarget(4, 4, { depthBuffer: false, type: THREE.UnsignedByteType }) : null; this.targets(); this.passes(); this.setSize(width, height);
     this.radius = 1.7; this.offscreen = offscreen;
@@ -31,7 +32,7 @@ export class Studio {
   targets() {
     const rt = (o) => { const t = new THREE.RenderTarget(4, 4, { depthBuffer: false, type: HF, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, ...o }); return t; };
     this.g = rt({ count: 3, depthBuffer: true }); this.g.textures[1].type = FT; for (const i of [1, 2]) this.g.textures[i].minFilter = this.g.textures[i].magFilter = THREE.NearestFilter;
-    this.glassRT = rt({ count: 2, depthBuffer: true }); this.backRT = rt({ depthBuffer: true, type: HF, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+    this.glassRT = rt({ count: 2, depthBuffer: true }); this.backRT = rt({ depthBuffer: true, type: FT, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
     this.lit = rt({}); this.raw = rt({}); const mip = { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter };
     this.half = rt({ count: 2, ...mip }); for (const t of this.half.textures) { t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; }
     this.accum = rt({ type: HF }); this.glow = rt(mip);
@@ -200,7 +201,7 @@ export class Studio {
   add(obj) { // register an object: sort meshes into layers
     obj.traverse((m) => {
       if (!m.isMesh) return; const d = m.material.userData;
-      if (d.glass) { this.panes.push(m); m.layers.set(LAYER.glass); if (d.solid) m.layers.enable(4); this.hasGlass = true; if (d.solid) this.hasSolid = true; if (d.solid || m.userData.shadow) m.layers.enable(LAYER.caster); }
+      if (d.glass) { m.layers.set(LAYER.glass); if (d.solid) m.layers.enable(4); this.hasGlass = true; if (d.solid) this.hasSolid = true; if (!d.solid && m.userData.shadow) m.layers.enable(LAYER.caster); }
       else if (!d.decal && !d.floor && m.userData.shadow !== false) m.layers.enable(LAYER.caster);
       if (!d.glass && !d.decal) m.layers.enable(5);
       if (d.decal) m.renderOrder = 2;
@@ -227,7 +228,7 @@ export class Studio {
     U.focus.value = f; U.coc.value = A / f / (2 * hy) * r.y; U.maxCoc.value = r.y * .06; this.focusDistance = f;
   }
   shadows(i, N) {
-    this.panes = this.panes.filter((m) => m.parent); for (const m of this.panes) if (m.material.userData.solid && N > 1) (i * .6180339887 + .3) % 1 < (m.material.userData.options.shade ?? .4) ? m.layers.enable(LAYER.caster) : m.layers.disable(LAYER.caster); // glass lets most of the light through, so it is only there for some of the sub-frames
+    const bend = this.hasSolid && (this.caustics ||= new Caustics(this.S)); if (bend) bend.begin(i, N); // solid glass is not in the shadow map: caustics.js works out what gets through
     const lights = this.compiled.lights, sc = this.shadowCam, r = this.renderer;
     for (let k = 0; k < 2; k++) {
       const L = lights[k], s = this.S.shadow[k]; if (!L || L.power <= 0) { s.on.value = 0; continue; } s.on.value = 1;
@@ -236,7 +237,7 @@ export class Studio {
       sc.up.set(0, 1, 0); if (Math.abs(sc.position.x - L.target.x) + Math.abs(sc.position.z - L.target.z) < .01) sc.up.set(0, 0, 1);
       sc.lookAt(L.target); const half = Math.atan(this.radius / d); sc.fov = half * 360 / Math.PI; sc.near = Math.max(.1, d - this.radius * 2.2); sc.far = d + this.radius * 3; sc.updateProjectionMatrix(); sc.updateMatrixWorld(true);
       s.mat.value.multiplyMatrices(sc.projectionMatrix, sc.matrixWorldInverse); s.eye.value.copy(sc.position); s.texel.value = .5 / Math.tan(half); s.radius.value = Math.max(.02, size * .5 * (N > 1 ? 1.25 / Math.sqrt(N) : 1));
-      r.setRenderTarget(s.rt); r.setClearColor(0xffffff, 1); this.scene.overrideMaterial = this.shadowMat; r.setClearColor(new THREE.Color(100, 100, 100), 1); r.render(this.scene, sc); this.scene.overrideMaterial = null;
+      r.setRenderTarget(s.rt); r.setClearColor(0xffffff, 1); this.scene.overrideMaterial = this.shadowMat; r.setClearColor(new THREE.Color(100, 100, 100), 1); r.render(this.scene, sc); this.scene.overrideMaterial = null; s.glass.value = 0; if (bend) bend.draw(r, this.scene, sc, k, 4);
     }
   }
   gbuffer() {
