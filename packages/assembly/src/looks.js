@@ -34,7 +34,8 @@ export function patch(m, { grain = 0, bump = 0, floor = false } = {}) {
     if (grain) f = must(f, '#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n{ float a = vn( vO * 9. ) * .45 + vn( vO * 61. ) * .2 + vn( vO * 420. ) * .35 - .5; roughnessFactor = clamp( roughnessFactor * ( 1. + a * ${(grain * 1.4).toFixed(3)} ), .03, 1. ); diffuseColor.rgb *= 1. + a * ${(grain * .16).toFixed(3)}; }`);
     if (bump) f = must(f, '#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n{ vec3 p = vO * 420.; float e = .6, n0 = vn( p ); vec3 g = vec3( vn( p + vec3( e, 0, 0 ) ), vn( p + vec3( 0, e, 0 ) ), vn( p + vec3( 0, 0, e ) ) ) - n0; float k = ${(bump * .16).toFixed(3)} / ( 1. + 900. * length( fwidth( vO ) ) ); normal = normalize( normal - k * g ); }`);
     if (floor) f = must(f, '#include <opaque_fragment>', `float r = length( ( vWp.xz - uRoom.xy ) * vec2( .8, 1. ) ); vec3 lit = mix( vec3( .80, .81, .825 ), vec3( .56, .55, .59 ), smoothstep( 2.6, 11., r ) ); lit = mix( lit, vec3( .86, .855, .87 ), smoothstep( 11., 40., r ) * uRoom.w );
-      vec3 dark = vec3( .021, .029, .088 ) * mix( .4, 1.45, gV1 ); outgoingLight = mix( dark * ( .5 + .6 * lit.g ), lit * mix( .8, 1.05, gV1 ), gV0 );\n#include <opaque_fragment>`);
+      vec3 dark = vec3( .021, .029, .088 ) * mix( .4, 1.45, gV1 ); outgoingLight = mix( dark * ( .5 + .6 * lit.g ), lit * mix( .8, 1.05, gV1 ), gV0 );
+      outgoingLight = mix( outgoingLight, vec3( .86, .855, .87 ), smoothstep( 16., 60., r ) * uRoom.w ); // meets the backdrop, so no horizon line shows\n#include <opaque_fragment>`);
     s.fragmentShader = f;
   };
   m.customProgramCacheKey = () => [grain, bump, floor].join(); return m;
