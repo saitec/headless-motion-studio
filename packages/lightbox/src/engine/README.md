@@ -97,7 +97,7 @@ Enough to rebuild the look somewhere else.
 
 **5. Spoil the surfaces.** Keep each effect just under noticeable. Fine grain in the normals. Roughness that wanders by about .1 from smudges. A few hairlines. Dust that is rough and slightly grey. Metal edges worn brighter. Use at least three materials of different roughness.
 
-**6. Average many small frames.** For each picture, draw 8 to 24 frames, each with a slightly different point on the lens, point on the light, position inside the pixel and moment in the shutter. Add them up before the film curve, in linear light. That one loop gives lens blur, soft shadows, smooth edges and motion blur that all agree.
+**6. Average many small frames.** For each picture, draw 8 to 24 frames, each with a slightly different point on the lens, point on the light, position inside the pixel and moment in the shutter. Add them up before the film curve, in linear light. When adding, undo each frame's shift inside the pixel and trust it most where it really landed. Then frames drawn at two thirds size add up to full-size detail, for less than half the pixels. That one loop gives lens blur, soft shadows, smooth edges and motion blur that all agree.
 
 **7. Smear each small frame along its own movement.** Otherwise fast slides show as ghost lines. Order the shutter moments with a different sequence from the lens points, or moving blurred things draw corkscrews.
 
@@ -116,7 +116,8 @@ Enough to rebuild the look somewhere else.
 - **Size:** objects are 3 to 4 units tall, centred on the origin, front facing +z. Grain, lens and shadows are tuned to that. `R.add` scales for you unless you pass `keep`.
 - **Camera:** `az`, `el` in degrees, `dist` 9 to 12, `fov` about 24. `fstop` 1.8 for close-ups, 2.4 to 5 for the whole object. `focus` is a `THREE.Vector3` or a distance.
 - **Light:** `dark` from -.5 (fully lit) to 1 (almost only orange). Presets: `signature`, `packshot`, `rim`, `dramatic`, `gel`, `golden`, `lamp`. For a bright shop picture use `packshot` with the `mist` backdrop.
-- **Samples:** 8 for video, 16 to 24 for a still.
+- **Samples:** 8 for a full-size draft, 12 at `scale: .67` for finished video, 16 to 24 for a still.
+- **Extras that cost no time:** `squeeze` 1.5 on the camera for oval lens blur, `fill` 0 to 1 on the light to open up the shadows, and the film settings in `studio.u` (`bloom`, `halation`, `grain`, `vignette`, `contrast`, `saturation`).
 
 ## What makes a model hold up
 

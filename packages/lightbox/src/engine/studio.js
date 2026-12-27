@@ -24,7 +24,7 @@ export function createStudioUniforms() {
     // backdrop: three-stop ramp plus a pool of light behind the subject
     bgA: uniform(new THREE.Color()), bgB: uniform(new THREE.Color()), bgC: uniform(new THREE.Color()),
     bgAngle: uniform(.6), pool: uniform(new THREE.Vector4(.5, .55, .5, 0)),
-    aspect: uniform(1),
+    aspect: uniform(1), fill: uniform(0),
     haze: uniform(0), hazeColor: uniform(new THREE.Color(1, 1, 1)),   // smoke in the room, per unit of depth
     seed: uniform(0), noise: uniform(1),
     shadow: [0, 1].map(() => ({ rt: shadowRT(), bent: bentTarget(), glass: uniform(0), mat: uniform(new THREE.Matrix4()), eye: uniform(new THREE.Vector3()), radius: uniform(.5), texel: uniform(1), on: uniform(1) })),

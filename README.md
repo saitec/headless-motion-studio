@@ -81,7 +81,7 @@ From the command line, with ffmpeg installed:
     npm run reel -- reels/tamil-instruments.json out/board.jpg --sheet
     npm run reel -- reels/tamil-instruments.json out/reel.mp4 --gpu --w 1080 --h 1920
 
-The first `reel` line draws a storyboard with one picture per shot. Look at it before you start the second, which takes a while. `--gpu` uses your graphics card. Leave it out and the video renders in software, which gives the same picture very slowly. If it stops halfway, run it again and it carries on. After you edit a reel, delete `out/reel.mp4.frames` first or you'll get old frames.
+The first `reel` line draws a storyboard with one picture per shot. Look at it before you start the second, which takes a while. `--gpu` uses your graphics card. Leave it out and the video renders in software, which gives the same picture slowly: 40 to 100 seconds for each finished frame on 4 cores. If it stops halfway, run it again and it carries on. After you edit a reel, delete `out/reel.mp4.frames` first or you'll get old frames.
 
 ## Your own object
 

@@ -40,13 +40,14 @@ A reel is a JSON file. Copy one from `reels/`.
 | Key | Meaning |
 | --- | --- |
 | use, dur | Which object, seconds |
-| from, to | Camera: az, el, roll, dist, fov, fstop, target [x,y,z], shift [x,y] |
+| from, to | Camera: az, el, roll, dist, fov, fstop, squeeze, target [x,y,z], shift [x,y] |
 | focus, focusTo, rack | Part name or point, and when the focus pull runs (0 to 1) |
-| light, lightTo | `{ "preset": "signature", "backdrop": "black" }` |
+| light, lightTo | `{ "preset": "signature", "backdrop": "black" }`. Add `"fill": 0.5` to let some room light into the shadows. The default 0 keeps them black |
+| film | The film stock, for the whole reel or one shot: `{ "bloom": 0.12, "halation": 0.7, "grain": 0.018, "vignette": 0.32, "contrast": 1.16, "saturation": 1.04 }`. Give only what you change |
 | dark | Slide the shadow over the object, `[start, end]`. -.5 is fully lit, 1 leaves almost only the orange edge |
 | home | The camera angle the lights were set up for. Default is the middle of the shot |
 | hang | How much it sways, as if on a wire. 1 is normal, 0 holds it still |
-| samples | Times the usual number of samples for this shot. Rarely needed, since fast moves blur smoothly on their own. Try 2 for a very shallow close-up |
+| samples | Times the usual number of samples for this shot. Rarely needed, since fast moves blur smoothly on their own. Try 1.5 for a very shallow close-up |
 | spin, power | Swing or dim the lights over the shot, `[start, end]` |
 | object, objectTo | Object pose, for example `{ "explode": 1 }` |
 | title, sub, titleY, ink | Caption, height (0 top to 1 bottom), colour |
@@ -54,4 +55,18 @@ A reel is a JSON file. Copy one from `reels/`.
 
 Rhythm that works: a macro of about 1.5 s that starts in shadow (`"dark": [1, -.2]`) while the light arrives, then the whole object for about 2 s with its name. Move the camera or the light, rarely both hard. Low fstop (1.8) for macros, 2.4 to 5 for heroes.
 
+`squeeze` 1.5 to 1.8 is a cinema lens: blurred lights turn into tall ovals. It only shows at a low fstop. Neither this nor `film` adds render time.
+
 Always run `--sheet` before the full render.
+
+## 4. How long it takes
+
+In software on 4 cores, a finished 1080 frame of the mridangam takes about 40 seconds and a full-screen macro about 100. That is roughly half of what it was, and small details are sharper:
+
+![Before and after, zoomed in twice](realism/quicker.jpg)
+
+- Samples are drawn at two thirds size, each shifted by part of a pixel, then put back exactly where they landed.
+- Black background isn't blurred, and lights that are blocked aren't worked out.
+- With 12 samples or more, each one does half the work on contact shade and uses a smaller shadow map. Measured against a 64-sample picture, that made no difference.
+
+The habit of giving each shot its own lens, film and sample count came from studying *The Relay*, a Blender film by dereknee. No code was copied.

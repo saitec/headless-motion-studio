@@ -4,8 +4,11 @@ import { resolveLight, blendLight, hang } from './lighting.js';
 import { FONT } from './kit.js';
 export const EASE = { linear: (x) => x, inOut: (x) => x * x * x * (x * (6 * x - 15) + 10), out: (x) => 1 - (1 - x) ** 3, in: (x) => x ** 3, drift: (x) => x * .72 + .28 * (x * x * (3 - 2 * x)), snap: (x) => 1 - Math.pow(2, -9 * x) * (1 - x) };
 const L = (a, b, t) => a + (b - a) * t, arr = (a, b, t) => a.map((v, i) => L(v, b[i], t));
-const camKeys = ['az', 'el', 'roll', 'dist', 'fov', 'fstop'];
-const defCam = { az: 25, el: 14, roll: 0, dist: 9, fov: 22, fstop: 2.8, target: [0, 0, 0], shift: [0, 0] };
+const camKeys = ['az', 'el', 'roll', 'dist', 'fov', 'fstop', 'squeeze'];
+const defCam = { az: 25, el: 14, roll: 0, dist: 9, fov: 22, fstop: 2.8, squeeze: 1, target: [0, 0, 0], shift: [0, 0] };
+
+// The film stock, set for the whole reel and changed by any shot.
+const STOCK = { bloom: .05, halation: .35, grain: .018, vignette: .32, contrast: 1.16, saturation: 1.04 };
 
 export class Reel {
   // object: one object, or a map { name: object } that shots pick from with `use: 'name'`
@@ -26,6 +29,7 @@ export class Reel {
     const g = this.object.group, H = hang(t, s.hang ?? this.spec.hang ?? this.object.hang ?? 1), R = Math.PI / 180; g.rotation.set(((cur.rx || 0) + H.rx) * R, ((cur.ry || 0) + H.ry) * R, ((cur.rz || 0) + H.rz) * R, 'YXZ'); g.position.set(cur.x || 0, (cur.y || 0) + H.y, cur.z || 0); this.object.update?.(t, cur, hold);
     const fa = this.point(s.focus), fb = s.focusTo ? this.point(s.focusTo) : null; if (fa && fb) { const [a, b] = s.rack || [.35, .7]; const k = EASE.inOut(Math.min(1, Math.max(0, (x - a) / (b - a)))); v.focus = fa.lerp(fb, k); } else v.focus = fa;
     let l = s.lb ? blendLight(s.la, s.lb, EASE[s.lightEase || 'inOut'](x)) : { ...s.la }; l = { ...l, home: s.home ?? (A.az + B.az) / 2, dark: (l.dark || 0) + H.dark + (s.dark ? L(s.dark[0], s.dark[1], e) : 0) }; if (s.spin) l = { ...l, spin: L(s.spin[0], s.spin[1], e) }; if (s.power) l = { ...l, power: L(s.power[0], s.power[1], EASE.out(x)) }; this.studio.setLight(l);
+    const film = { ...STOCK, ...this.spec.film, ...s.film }; for (const k in STOCK) this.studio.u[k].value = film[k];
     const fi = s.fadeIn ?? 0, fo = s.fadeOut ?? 0; this.studio.u.fade.value = Math.min(fi ? Math.min(1, (t - s.start) / fi) : 1, fo ? Math.min(1, (s.start + s.dur - t) / fo) : 1); this.current = s; return s;
   }
   // Captions and callouts, drawn on a 2D canvas above the image.
