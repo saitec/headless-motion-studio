@@ -171,7 +171,8 @@ export function createMaterials(S, { transmitted } = {}) {
         s1 = sIn.mul(exp(an.mul(-1.7))).toVar(); s2 = sIn.mul(exp(an.mul(1.35))).toVar();
       } else { const side = cross(N, V); Lb = normalize(side.add(vec3(1e-5, 2e-5, 0))).toVar(); Lt = normalize(cross(Lb, R)).toVar(); s1 = sIn.toVar(); s2 = sOut.toVar(); }
       const horizon = saturate(float(1.05).add(dot(R, Ng).mul(1.6))).toVar();
-      const flag = flagTerm(S, P).toVar(), k0 = keyLight(P, Ng).mul(flag).toVar(), k1 = rimLight(P, Ng).toVar(), kc = ao.mul(mix(1, flag, S.flagAll)).toVar();
+      const flag = flagTerm(S, P).toVar(), k0 = vec3(0).toVar(), k1 = rimLight(P, Ng).toVar(), kc = ao.mul(mix(1, flag, S.flagAll)).toVar();
+      If(flag.greaterThan(.001), () => { k0.assign(keyLight(P, Ng).mul(flag)); });
       const spec = vec3(0).toVar(), dif = vec3(0).toVar(), coatS = vec3(0).toVar(), shn = vec3(0).toVar();
       const tr = o.translucent, thick = tr ? select(bake.z.greaterThan(0), bake.z, float(tr.thickness ?? .3)).mul(c.density ?? 1).toVar() : null, soft = tr ? vec3(...(tr.soft ?? [.32, .2, .14])) : null, through = tr ? absorb(rgb(tr.color ?? o.color), thick.div(tr.depth ?? .25)).toVar() : null, back = vec3(0).toVar();
       const fl = o.flakes ? flakes(c, o.flakes === true ? {} : o.flakes) : null, glint = vec3(0).toVar(), fib = vec3(0).toVar(), rainbow = vec3(0).toVar();
@@ -181,6 +182,7 @@ export function createMaterials(S, { transmitted } = {}) {
       const useCoat = !!o.clearcoat, Rc = useCoat ? reflect(V.negate(), coatN).toVar() : null, ca = coatR.mul(coatR);
       Loop({ start: 0, end: S.count, type: 'int' }, ({ i }) => {
         const vis = select(i.equal(0), k0, select(i.equal(1), k1, vec3(select(i.greaterThan(2), kc, ao)))).toVar();
+        If(max(vis.x, max(vis.y, vis.z)).greaterThan(tr ? -1 : .001), () => { // a light that is blocked here costs nothing, unless it shines through from behind
         spec.addAssign(softbox(S, i, P, R, Lt, Lb, s1, s2).mul(vis));
         const L = normalize(S.pos.element(i).xyz.sub(P)).toVar();
         if (!allMetal) {
@@ -197,9 +199,11 @@ export function createMaterials(S, { transmitted } = {}) {
         }
         if (useCoat) coatS.addAssign(softbox(S, i, P, Rc, normalize(cross(coatN, V).add(1e-5)), normalize(cross(Rc, cross(coatN, V)).add(1e-5)), ca.add(.003), ca.mul(max(nv, .3)).add(.003)).mul(vis));
         if (o.sheen) shn.addAssign(softboxDiffuse(S, i, P, L).mul(saturate(dot(N, L).add(.45).div(1.45))).mul(.6).add(softboxDiffuse(S, i, P, N).mul(.4)).mul(vis)); // fuzz stands up, so it is lit a little past the edge of the light
+        });
       });
       const so = saturate(pow(nv.add(ao), exp(a.mul(-8).sub(1).mul(1))).sub(1).add(ao)).toVar();
-      spec.addAssign(room(S, R, rough).mul(allMetal ? so.mul(F0.mul(so.oneMinus()).add(1)) : so)); // a crease in metal sees more metal, so its colour deepens instead of greying dif.addAssign(room(S, N, float(1)).mul(ao));
+      spec.addAssign(room(S, R, rough).mul(allMetal ? so.mul(F0.mul(so.oneMinus()).add(1)) : so)); // a crease in metal sees more metal, so its colour deepens instead of greying
+      if (!allMetal) dif.addAssign(room(S, N, float(1)).mul(ao).mul(S.fill)); // the room's own light on matt surfaces, only when a setup asks for it: it lifts the blacks
       spec.mulAssign(horizon);
       const specular = spec.mul(F).toVar(), base = diff.mul(dif).mul(allMetal ? vec3(1) : mix(vec3(1), vec3(1).div(vec3(1).sub(diff.mul(ao.oneMinus()))), .5)).toVar(); // light bounces inside a crease and picks up its colour
       if (o.sheen) { const fr = pow(float(1).sub(nv), 3.2); base.addAssign(shn.mul(vec3(U.sheen)).mul(fr.mul(o.pile ? 2.6 : 1.5).add(o.pile ? .03 : .06))); }

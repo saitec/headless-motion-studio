@@ -45,13 +45,14 @@ export function blendLight(A, B, t) {
   if (t <= 0) return A; if (t >= 1) return B; const n = Math.max(A.lights.length, B.lights.length), lights = [];
   for (let i = 0; i < n; i++) { const a = A.lights[i] || { ...B.lights[i], power: 0 }, b = B.lights[i] || { ...A.lights[i], power: 0 }; const o = { color: mixHex(a.color, b.color, t), az: arc(a.az, b.az, t), roll: arc(a.roll, b.roll, t) }; for (const k of ['el', 'dist', 'w', 'h', 'power', 'soft', 'hot', 'diffuse']) o[k] = lerp(a[k], b[k], t); lights.push(o); }
   const x = A.backdropData, y = B.backdropData, fl = (f, o) => f || { ...(o || { az: 0, el: 90, soft: 1 }), at: -9 }, fa = fl(A.flag, B.flag), fb = fl(B.flag, A.flag), out = { lights, room: A.room.map((v, i) => lerp(v, B.room[i], t)), flag: { az: arc(fa.az, fb.az, t), el: lerp(fa.el, fb.el, t), at: lerp(Math.max(fa.at, -4), Math.max(fb.at, -4), t), soft: lerp(fa.soft, fb.soft, t), all: lerp(fa.all ?? 0, fb.all ?? 0, t) }, backdropData: { a: mixHex(x.a, y.a, t), b: mixHex(x.b, y.b, t), c: mixHex(x.c, y.c, t), pool: x.pool.map((v, i) => lerp(v, y.pool[i], t)) } };
-  for (const k of ['exposure', 'spin', 'power', 'follow', 'swing', 'dark', 'home', 'haze']) if (A[k] != null || B[k] != null) out[k] = lerp(A[k] ?? B[k], B[k] ?? A[k], t); out.hazeColor = mixHex(A.hazeColor || '#ffffff', B.hazeColor || '#ffffff', t); return out;
+  for (const k of ['exposure', 'spin', 'power', 'follow', 'swing', 'dark', 'home', 'haze', 'fill']) if (A[k] != null || B[k] != null) out[k] = lerp(A[k] ?? B[k], B[k] ?? A[k], t); out.hazeColor = mixHex(A.hazeColor || '#ffffff', B.hazeColor || '#ffffff', t); return out;
 }
 // How a thing on a wire moves: slow turn, small tilt. `dark` rides on the turn, so it swings into the flag's shadow and out again.
 export const hang = (t, k = 1) => { const a = Math.sin(t * .8 + .4), b = Math.sin(t * .57 + 2); return { ry: k * (11 * a + 3 * b), rx: k * 4 * Math.sin(t * .66 + 1), rz: k * 2.6 * Math.sin(t * .49), y: k * .05 * Math.sin(t * .9), dark: k * (.42 * a + .12 * b) }; };
 // `home` is the camera angle the rig was set up for. Turning away from it slides the lights by up to `swing` degrees, so the same
 // object has a lit side, a dark side and an orange side. `dark` moves the flag: -.5 is fully lit, +1 leaves almost only the orange, and turning away from home adds some by itself.
 // `follow` 1 keeps the rig attached to the camera (turntable look), 0 leaves it standing in the room.
+// `fill` lets the room's own colour reach matt surfaces too. 0 keeps the shadows deep, 1 opens them up.
 export function compileLighting(desc, S, U, viewAz = 0) {
   const d = desc.backdropData ? desc : resolveLight(desc), out = [], target = d.target || V(), off = (viewAz - (d.home ?? viewAz)) * Math.PI / 180, turn = (d.spin || 0) + (d.follow ?? 1) * viewAz - (d.swing || 0) * Math.sin(off);
   d.lights.slice(0, MAX_LIGHTS).forEach((l, i) => {
@@ -62,7 +63,7 @@ export function compileLighting(desc, S, U, viewAz = 0) {
     S.pos.array[i].set(pos.x, pos.y, pos.z, l.soft); S.nrm.array[i].set(n.x, n.y, n.z, l.hot); S.ux.array[i].set(r2.x, r2.y, r2.z, l.w / 2); S.uy.array[i].set(u2.x, u2.y, u2.z, l.h / 2); S.col.array[i].set(C.r * p, C.g * p, C.b * p, l.diffuse);
     out.push({ pos, right: r2, up: u2, w: l.w, h: l.h, power: p, target });
   });
-  S.count.value = out.length; const [c, h, f] = d.room; S.ceil.value.setRGB(c, c, c * 1.03); S.horizon.value.setRGB(h, h, h * 1.05); S.floor.value.setRGB(f, f, f);
+  S.count.value = out.length; const [c, h, f] = d.room; S.ceil.value.setRGB(c, c, c * 1.03); S.horizon.value.setRGB(h, h, h * 1.05); S.floor.value.setRGB(f, f, f); S.fill.value = d.fill ?? 0;
   if (d.flag) { const n = dirOf(d.flag.az + turn, d.flag.el); S.flag.value.set(n.x, n.y, n.z, d.flag.at + 2 * ((d.dark || 0) + (d.swing ? .42 * (1 - Math.cos(off)) : 0))); S.flagSoft.value = d.flag.soft; S.flagAll.value = d.flag.all ?? 0; } else { S.flag.value.set(0, 1, 0, -90); S.flagSoft.value = 1; S.flagAll.value = 0; }
   const b = d.backdropData; S.bgA.value.set(b.a); S.bgB.value.set(b.b); S.bgC.value.set(b.c); S.pool.value.set(...b.pool); S.bgAngle.value = b.angle ?? -.9; U.exposure.value = d.exposure ?? 1;
   return { lights: out };

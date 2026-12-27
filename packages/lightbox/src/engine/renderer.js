@@ -11,7 +11,6 @@ import { Caustics } from './caustics.js';
 import { compileLighting } from './lighting.js';
 
 const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
-const tent = (x) => .85 * (x < .5 ? Math.sqrt(2 * x) - 1 : 1 - Math.sqrt(2 - 2 * x)); // pixels overlap their neighbours a little, as on film, so an edge thinner than one stays a line and not a string of beads
 const HF = THREE.HalfFloatType, FT = THREE.FloatType;
 
 export class Studio {
@@ -21,15 +20,17 @@ export class Studio {
     this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace; this.renderer.toneMapping = THREE.NoToneMapping; this.renderer.autoClear = true;
     this.renderer.setPixelRatio(1);
     this.scene = new THREE.Scene(); this.camera = new THREE.PerspectiveCamera(24, 9 / 16, .1, 60);
-    this.view = { az: 30, el: 15, roll: 0, dist: 7, fov: 24, target: new THREE.Vector3(), focus: null, fstop: 2.8 };
+    this.view = { az: 30, el: 15, roll: 0, dist: 7, fov: 24, target: new THREE.Vector3(), focus: null, fstop: 2.8, squeeze: 1 };
     this.light = null; this.scale = scale; this.samples = 1; this.index = 0; this.sum = 0;
     const u = (v, t) => uniform(v, t);
-    this.u = { focus: u(7), coc: u(0), maxCoc: u(60), residual: u(1), clean: u(.2), res: u(new THREE.Vector2(1, 1)), p00: u(1), p11: u(1), p02: u(0), p12: u(0), cam: u(new THREE.Matrix4()), camW: u(new THREE.Matrix4()), exposure: u(1), inv: u(1), bloom: u(.05), vignette: u(.32), grain: u(.018), aberration: u(.0009), giRadius: u(.55), gi: u(1), ssr: u(1), out: u(new THREE.Vector2(1, 1)), sharpen: u(.18), fade: u(1), pathA: u(new THREE.Matrix4()), pathB: u(new THREE.Matrix4()), halation: u(.35), saturation: u(1.04), contrast: u(1.16) };
+    this.u = { focus: u(7), coc: u(0), maxCoc: u(60), residual: u(1), jitter: u(new THREE.Vector2()), taps: uniform(12, 'int'), snap: u(2), pull: u(.75), squeeze: u(1), clean: u(.2), res: u(new THREE.Vector2(1, 1)), p00: u(1), p11: u(1), p02: u(0), p12: u(0), cam: u(new THREE.Matrix4()), camW: u(new THREE.Matrix4()), exposure: u(1), inv: u(1), bloom: u(.05), vignette: u(.32), grain: u(.018), aberration: u(.0009), giRadius: u(.55), gi: u(1), ssr: u(1), out: u(new THREE.Vector2(1, 1)), sharpen: u(.18), fade: u(1), pathA: u(new THREE.Matrix4()), pathB: u(new THREE.Matrix4()), halation: u(.35), saturation: u(1.04), contrast: u(1.16) };
     this.transmitted = { depth: null, color: null, back: null, p00: this.u.p00, p11: this.u.p11 };
     this.outRT = offscreen ? new THREE.RenderTarget(4, 4, { depthBuffer: false, type: THREE.UnsignedByteType }) : null; this.targets(); this.passes(); this.setSize(width, height);
     this.radius = 1.7; this.offscreen = offscreen;
   }
-  async init() { await this.renderer.init(); for (const c of [this.camera, this.shadowCam]) c.coordinateSystem = this.renderer.coordinateSystem; return this; }
+  async init() { await this.renderer.init(); this.prepass = !/swiftshader|llvmpipe/i.test(Object.values(this.adapter()).join()); // drawing depth first pays on a graphics card. In software the second trip through the geometry costs more than it saves
+    for (const c of [this.camera, this.shadowCam]) c.coordinateSystem = this.renderer.coordinateSystem; return this; }
+  adapter() { const i = this.renderer.backend.device?.adapterInfo || {}; return { vendor: i.vendor, architecture: i.architecture, device: i.device, description: i.description }; }
   targets() {
     const rt = (o) => { const t = new THREE.RenderTarget(4, 4, { depthBuffer: false, type: HF, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, ...o }); return t; };
     this.g = rt({ count: 3, depthBuffer: true }); this.g.textures[1].type = FT; for (const i of [1, 2]) this.g.textures[i].minFilter = this.g.textures[i].magFilter = THREE.NearestFilter;
@@ -55,14 +56,14 @@ export class Studio {
       If(A.a.greaterThan(.5), () => {
         const P = vpos(st, depth).toVar(), N = normalize(toView(octDecode(B.xy))).toVar(), F = unpack3(B.w).toVar(); F.mulAssign(F); const rough = C.a.toVar();
         const rPx = clamp(U.giRadius.mul(U.p11).mul(.5).div(depth), .01, .3).toVar(), rot = ign(S, 3).mul(6.2832).toVar(), sh = ign(S, 5).toVar();
-        const occ = float(0).toVar(), bounce = vec3(0).toVar(), n = 12;
-        for (let i = 0; i < n; i++) {
-          const t = float(i).add(sh).add(.5 * 1).div(n + .5), a = rot.add(i * 2.39996), r = rPx.mul(t.mul(t).mul(.96).add(.012)), q = st.add(vec2(cos(a), sin(a)).mul(r).mul(vec2(U.res.y.div(U.res.x), 1))).toVar();
-          const b = texture(gB, q).toVar(), ca = texture(gA, q).toVar(), D = vpos(q, b.z).sub(P).toVar(), d2 = dot(D, D).toVar(), inv = float(1).div(sqrt(d2.add(1e-6)));
+        const occ = float(0).toVar(), bounce = vec3(0).toVar(), n = float(U.taps).toVar();
+        Loop({ start: 0, end: U.taps, type: 'int' }, ({ i }) => {
+          const t = float(i).add(sh).add(.5).div(n.add(.5)), a = rot.add(float(i).mul(2.39996)), r = rPx.mul(t.mul(t).mul(.96).add(.012)), q = st.add(vec2(cos(a), sin(a)).mul(r).mul(vec2(U.res.y.div(U.res.x), 1))).toVar();
+          const b = texture(gB, q).level(0).toVar(), ca = texture(gA, q).level(0).toVar(), D = vpos(q, b.z).sub(P).toVar(), d2 = dot(D, D).toVar(), inv = float(1).div(sqrt(d2.add(1e-6)));
           const form = max(dot(N, D).mul(inv).sub(.06), 0).mul(exp(d2.div(U.giRadius.mul(U.giRadius)).mul(-2.2))).mul(ca.a).toVar();
-          occ.addAssign(form); const L = ca.rgb.add(texture(gC, q).rgb.mul(.6)); bounce.addAssign(L.div(luminance(L).mul(.35).add(1)).mul(form));
-        }
-        const k = 2.3 / n, ao = float(1).sub(min(occ.mul(k), .86).mul(U.gi)).toVar();
+          occ.addAssign(form); const L = ca.rgb.add(texture(gC, q).level(0).rgb.mul(.6)); bounce.addAssign(L.div(luminance(L).mul(.35).add(1)).mul(form));
+        });
+        const k = float(2.3).div(n), ao = float(1).sub(min(occ.mul(k), .86).mul(U.gi)).toVar();
         const diffuse = A.rgb.toVar(), spec = C.rgb.toVar();
         // A highlight thinner than a pixel lands on some pixels and misses others. Hold each one to its second brightest neighbour here, before any blur can drag the dots into dashes.
         const h1 = float(0).toVar(), h2 = float(0).toVar();
@@ -98,7 +99,7 @@ export class Studio {
         const so = mix(float(1), saturate(ao.mul(1.15)), smoothstep(.06, .5, rough));
         spec.mulAssign(so); under.assign(spec); mirror.assign(vec4(hitC, 1).mul(hitW.mul(U.ssr))); // laid over the highlight in the next pass, once it is smooth
         const l = luminance(diffuse), albedoish = diffuse.div(l.add(.02)).min(3);
-        col.assign(diffuse.mul(ao).add(spec).add(bounce.mul(k * 1.15).mul(U.gi).mul(mix(albedoish.mul(l.add(.03).min(.6)), F.mul(.5), saturate(luminance(F).mul(1.4))))));
+        col.assign(diffuse.mul(ao).add(spec).add(bounce.mul(k.mul(1.15)).mul(U.gi).mul(mix(albedoish.mul(l.add(.03).min(.6)), F.mul(.5), saturate(luminance(F).mul(1.4))))));
       });
       const G = texture(this.glassRT.textures[0], st).toVar(), Gd = texture(this.glassRT.textures[1], st).toVar();
       col.assign(col.mul(float(1).sub(G.a)).add(G.rgb)); clear.assign(float(1).sub(G.a));
@@ -147,27 +148,30 @@ export class Studio {
     // --- residual lens blur ---
     const lit = this.lit.texture, h0 = this.half.textures[0], h1 = this.half.textures[1];
         const pre = Fn(() => {
-      const c = vec4(0).toVar(), m = vec4(0).toVar(), w = float(0).toVar();
-      for (const [x, y] of [[-.5, -.5], [.5, -.5], [-.5, .5], [.5, .5]]) { const s = texture(lit, screenUV.add(vec2(x, y).mul(px))).toVar(), k = float(1).div(luminance(s.rgb).mul(.25).add(1)); c.addAssign(vec4(s.rgb, 1).mul(k)); w.addAssign(k); m.addAssign(vec4(max(s.a.negate(), 0), max(s.a, 0), 0, 1)); }
+      const c = vec4(0).toVar(), m = vec4(0).toVar(), w = float(0).toVar(), bg = backdrop(S, screenUV).toVar();
+      for (const [x, y] of [[-.5, -.5], [.5, -.5], [-.5, .5], [.5, .5]]) { const s = texture(lit, screenUV.add(vec2(x, y).mul(px))).toVar(), k = float(1).div(luminance(s.rgb).mul(.25).add(1)); c.addAssign(vec4(s.rgb, 1).mul(k)); w.addAssign(k); m.addAssign(vec4(max(s.a.negate(), 0), max(s.a, 0), step(luminance(bg).mul(.02).add(.0004), luminance(abs(s.rgb.sub(bg)))), 1)); }
       return mat4(vec4(c.rgb.div(w), 1), m.mul(.25), vec4(0), vec4(0));
     })().toVar();
     this.pHalf = quad(outputStruct(pre.element(0), pre.element(1)));
+    // Each sub-frame is drawn a fraction of a pixel off centre. Look it up where it really landed and trust it most right there, and small frames add up to a picture sharper than any one of them.
     const gather = Fn(() => {
-      const st = screenUV.toVar(), c = texture(lit, st).toVar(), own = abs(c.a).mul(U.residual).toVar();
+      const at = screenUV.add(U.jitter).toVar(), cell = at.mul(U.res).toVar(), spot = floor(cell).add(.5).toVar(), away = cell.sub(spot).toVar(), st = mix(at, spot.div(U.res), U.pull).toVar(), c = texture(lit, st).toVar(), own = abs(c.a).mul(U.residual).toVar();
       const near = max(texture(h1, st).level(2.5).x, max(texture(h1, st).level(4).x, texture(h1, st).level(5.2).x.mul(.9))).mul(U.residual).toVar();
       const R = max(own, near).min(U.maxCoc).toVar(), out = c.rgb.toVar();
-      If(R.greaterThan(.35), () => {
-        const tot = float(1).toVar(), n = 34, rot = ign(S, 23).mul(6.2832).toVar(), lod = log2(R.mul(1.9 / Math.sqrt(n))).sub(.6).max(0).toVar();
-        for (let i = 0; i < n; i++) {
-          const f = Math.sqrt((i + .6) / n), a = rot.add(i * 2.39996), q = st.add(vec2(cos(a), sin(a)).mul(R.mul(f)).mul(px)).toVar();
-          const s = select(lod.lessThan(.05), texture(lit, q).rgb, texture(h0, q).level(lod).rgb).toVar(), sc = texture(lit, q).a.toVar();
+      // Open backdrop as far as the blur can reach: blurring it changes nothing
+      const busy = texture(h1, st).level(log2(max(R, 1)).ceil()).z.greaterThan(1e-6);
+      If(R.greaterThan(.35).and(busy), () => {
+        const tot = float(1).toVar(), n = clamp(R.mul(R).mul(1.5).add(8), 8, 34).floor().toVar(), rot = ign(S, 23).mul(6.2832).toVar(), lod = log2(R.mul(1.9).div(sqrt(n))).sub(.6).max(0).toVar();
+        Loop({ start: 0, end: int(n), type: 'int' }, ({ i }) => {
+          const f = sqrt(float(i).add(.6).div(n)).toVar(), a = rot.add(float(i).mul(2.39996)), q = st.add(vec2(cos(a).div(U.squeeze), sin(a)).mul(R.mul(f)).mul(px)).toVar();
+          const s = select(lod.lessThan(.05), texture(lit, q).level(0).rgb, texture(h0, q).level(lod).rgb).toVar(), sc = texture(lit, q).level(0).a.toVar();
           const mg = abs(sc).mul(U.residual).toVar(), size = select(sc.greaterThan(c.a.add(.5)), min(mg, own.mul(1.6).add(.3)), mg), w = smoothstep(R.mul(f).sub(R.mul(.14).add(.5)), R.mul(f).add(.5), size);
           out.addAssign(mix(out.div(tot), s, w)); tot.addAssign(1);
-        }
+        });
         out.divAssign(tot);
       });
       // Weighted by how bright it will look, not by raw light. Averaged raw, one mirror-bright sample in eight turns a pixel the edge barely touches white, and thin metal draws as a staircase.
-      const w = float(1).div(max(luminance(out).mul(U.exposure).sub(.5), 0).mul(1.4).add(1)).toVar();
+      const w = float(1).div(max(luminance(out).mul(U.exposure).sub(.5), 0).mul(1.4).add(1)).mul(exp(dot(away, away).mul(U.snap).negate())).toVar();
       return vec4(min(out, 40).mul(w), w);
     })();
     this.pGather = quad(gather, { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor, transparent: true });
@@ -240,7 +244,7 @@ export class Studio {
     const right = new THREE.Vector3().setFromMatrixColumn(c.matrixWorld, 0), up = new THREE.Vector3().setFromMatrixColumn(c.matrixWorld, 1), fwd = new THREE.Vector3().setFromMatrixColumn(c.matrixWorld, 2).negate();
     if (v.shift) c.position.addScaledVector(right, -v.shift[0] * v.dist * hx * 2).addScaledVector(up, -v.shift[1] * v.dist * hy * 2);
     let f = v.dist; if (v.focus != null) f = typeof v.focus === 'number' ? v.focus : Math.max(.3, new THREE.Vector3().copy(v.focus).sub(c.position).dot(fwd));
-    const A = v.fstop > 0 ? .11 / v.fstop : 0; // lens radius in scene units
+    const A = v.fstop > 0 ? .11 / v.fstop : 0; lx /= v.squeeze || 1; this.u.squeeze.value = v.squeeze || 1; // lens radius in scene units. A cinema lens squeezes the picture sideways, which leaves blurred lights as tall ovals
     c.position.addScaledVector(right, lx * A).addScaledVector(up, ly * A); c.updateMatrixWorld(true);
     const n = .1, r = this.u.res.value, l = (x, s) => (x + s) * n; // shear so the focal plane stays registered
     const ox = -lx * A / f + 2 * hx * jx / r.x, oy = -ly * A / f + 2 * hy * jy / r.y;
@@ -267,17 +271,17 @@ export class Studio {
     r.setClearColor(0x000000, 0);
     // depth first, so the expensive surface shader runs once per visible pixel
     r.setRenderTarget(this.g);
-    if (this.prepass !== false) { c.layers.set(5); this.scene.overrideMaterial = this.depthMat; r.render(this.scene, c); this.scene.overrideMaterial = null; r.autoClear = false; }
+    if (this.prepass) { c.layers.set(5); this.scene.overrideMaterial = this.depthMat; r.render(this.scene, c); this.scene.overrideMaterial = null; r.autoClear = false; }
     c.layers.set(LAYER.solid); r.render(this.scene, c); r.autoClear = true;
   }
   // Render sub-frame i of N. `onTime` lets the reel move the scene inside the shutter interval.
-  lens(i, N) { if (N < 2) return [0, 0, 0, 0]; const q = Math.sqrt((i + .5) / N), a = i * 2.399963 + (this.rot || 0); return [q * Math.cos(a), q * Math.sin(a), tent(halton(i + 1, 2)), tent(halton(i + 1, 3))]; }
+  lens(i, N) { if (N < 2) return [0, 0, 0, 0]; const q = Math.sqrt((i + .5) / N), a = i * 2.399963 + (this.rot || 0); return [q * Math.cos(a), q * Math.sin(a), halton(i + 1, 2) - .5, halton(i + 1, 3) - .5]; }
   // Where the object is on screen right now, for this lens position. `mover` is the group the reel is moving.
   pose(i, N) { this.placeCamera(...this.lens(i, N)); const c = this.camera, m = new THREE.Matrix4().multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); if (this.mover) { this.mover.updateMatrixWorld(true); m.multiply(this.mover.matrixWorld); } return m; }
   subframe(i, N, path) {
     const r = this.renderer, U = this.u, S = this.S, c = this.camera;
     S.seed.value = N > 1 ? i + (this.frame || 0) * 7 : 0; S.noise.value = N > 1 ? 1 : (this.liveNoise ?? .0) || 1;
-    S.haze.value = (this.light.haze || 0) * .02; S.hazeColor.value.set(this.light.hazeColor || '#ffffff'); this.placeCamera(...this.lens(i, N)); U.residual.value = N > 1 ? Math.min(1, 1.6 / Math.sqrt(N)) : 1; // wide enough to close the gaps between lens positions
+    S.haze.value = (this.light.haze || 0) * .02; S.hazeColor.value.set(this.light.hazeColor || '#ffffff'); const at = this.lens(i, N); this.placeCamera(...at); U.jitter.value.set(-at[2] / U.res.value.x, at[3] / U.res.value.y); U.pull.value = N < 4 ? 0 : .75; U.taps.value = N < 12 ? 12 : 6; // many samples need less work each U.residual.value = N > 1 ? Math.min(1, 1.6 / Math.sqrt(N)) : 1; // wide enough to close the gaps between lens positions
     this.compiled = compileLighting(this.light, S, U, this.view.az); this.scene.updateMatrixWorld(true);
     this.shadows(i, N);
     this.gbuffer();
@@ -296,6 +300,7 @@ export class Studio {
   develop(n) { const r = this.renderer; this.u.inv.value = 1 / n; this.u.clean.value = Math.min(.45, .5 / Math.sqrt(n)); r.setRenderTarget(this.glow); this.pGlow.render(r); r.setRenderTarget(this.outRT); this.pFilm.render(r); }
   // Offline frame: N sub-frames spread over the shutter.
   frameAt(t, { samples = 16, shutter = 1 / 60, update } = {}) {
+    const map = samples < 12 ? 2048 : 1280; for (const s of this.S.shadow) if (s.rt.width !== map) s.rt.setSize(map, map); // the light moves between samples, so averaging hides the coarser map
     this.rot = this.frame * 1.1; // every sub-frame owns an equal slice of the shutter, visited in a scattered order, and is smeared a little past both ends so the slices melt together
     // (not the lens' golden ratio: with the same sequence for both, things that move and are out of focus draw corkscrews)
     const slot = [...Array(samples).keys()].sort((a, b) => a * .7548776662 % 1 - b * .7548776662 % 1).reduce((o, i, k) => (o[i] = k, o), []);
