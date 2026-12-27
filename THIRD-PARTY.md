@@ -4,9 +4,12 @@
 | --- | --- | --- |
 | three.js | three.js authors | MIT |
 | three-mesh-bvh | Garrett Johnson | MIT |
+| delaunator | Mapbox | ISC |
 | mediabunny | Vanilagy | MPL-2.0 |
 | GLSL Studies, ideas and numbers adapted in the engine | Gökay Aydoğan | MIT, notice below |
 | Hash without sine, in `detail.js` | Dave Hoskins | MIT, notice below |
+| Opused skill and the three scripts in `studio` | @Y0urDumble | none stated |
+| puppeteer-core | Google | Apache-2.0 |
 | esbuild | Evan Wallace | MIT |
 | Playwright | Microsoft | Apache-2.0 |
 | Anek Tamil typeface, through Fontsource | Ek Type | SIL Open Font License 1.1 |
@@ -14,6 +17,8 @@
 The lighting approach was studied from Fabian Albert's camera study at https://demos.eleveight.studio/camera. No code, model or design was copied from it.
 
 The instruments are original designs. They are not products of, or endorsed by, any company.
+
+The car in `packages/assembly` is an unofficial study of the Tesla Cybercab, modelled by hand from public photos. It has no logos and is not endorsed by Tesla. The idea for the film came from a reel credited in its README.
 
 This repo has no licence of its own yet, which means all rights are reserved until the owner picks one.
 

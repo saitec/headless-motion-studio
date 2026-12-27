@@ -1,0 +1,22 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Two second test</title>
+<style>html,body{margin:0;background:#efe6d2}canvas{display:block}</style>
+<canvas id="c" width="1080" height="1350"></canvas>
+<script>
+// A circle crosses the frame and wraps, so the last frame leads into the first.
+const g = document.getElementById('c').getContext('2d'), W = 1080, H = 1350, R = 150;
+window.STUDIO = {
+  width: W, height: H, fps: 30, duration: 2, ready: false,
+  seek(t) {
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1;
+    g.fillStyle = '#efe6d2'; g.fillRect(0, 0, W, H);
+    g.fillStyle = '#1f2a44'; g.fillRect(0, H / 2 + R, W, 8);
+    const span = W + 2 * R, x = ((t / 2 + .3) % 1) * span - R;
+    g.fillStyle = '#e4572e'; g.beginPath(); g.arc(x, H / 2, R, 0, Math.PI * 2); g.fill();
+    g.save(); g.translate(x, H / 2); g.rotate((t / 2) * Math.PI * 2);
+    g.fillStyle = '#efe6d2'; g.fillRect(-8, -R + 24, 16, 60); g.restore();
+  }
+};
+STUDIO.seek(0); STUDIO.ready = true;
+</script>

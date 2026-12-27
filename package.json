@@ -12,13 +12,20 @@
     "reel": "node packages/render/render.mjs",
     "shot": "node packages/render/shot.mjs",
     "example": "node packages/render/example.mjs",
+    "car": "node packages/assembly/render.mjs",
+    "car:still": "node packages/assembly/shot.mjs",
+    "studio:render": "node studio/render.mjs",
+    "studio:check": "node studio/check.mjs",
+    "studio:sound": "node studio/sound.mjs",
     "looks": "node packages/render/looks.mjs"
   },
   "license": "UNLICENSED",
   "dependencies": {
     "@fontsource-variable/anek-tamil": "^6.0.0",
+    "delaunator": "^5.1.0",
     "esbuild": "^0.28.2",
     "mediabunny": "^1.66.8",
+    "puppeteer-core": "^26.3.0",
     "three": "^0.188.0",
     "three-mesh-bvh": "^0.10.1"
   },

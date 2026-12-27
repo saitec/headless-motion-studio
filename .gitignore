@@ -6,3 +6,4 @@ apps/web/dist/
 !docs/*.mp4
 .DS_Store
 .env*
+review/

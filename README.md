@@ -41,11 +41,21 @@ Open http://localhost:4173. Save a file, refresh the page, see the change.
     apps/web/                    the page people visit
     packages/lightbox/src/engine the studio: light, surfaces, lens, film, reel director
     packages/lightbox/src/objects one file per instrument, plus the parts they share
+    studio/                      the motion studio: titles, edits, loops, with a skill for agents
+    packages/assembly/           a separate film: a car that builds itself, with its own README
     packages/render/             makes stills and videos from the command line
     packages/checks/             checks, screenshots and product stills
     reels/                       shot lists, plain JSON
     examples/                    a small lamp model for trying your own file
     docs/                        how to make things, and all the pictures
+
+## Two more ways to make a video
+
+**The motion studio** in `studio` turns one HTML file into an MP4: titles, captions, charts, edits, loops. It comes with a skill file, so an agent opened in this repo knows the whole method. [How to use it](studio/README.md).
+
+**The car that builds itself** is a 24 second film made of 1,780 parts, all in code. It's an unofficial study of a robotaxi, and the draft below is half size. [How it works](packages/assembly/README.md), [full draft](docs/car.mp4).
+
+![A small gold car assembling itself from its tyres up, then driving off](docs/car.gif)
 
 ## I want to change something
 

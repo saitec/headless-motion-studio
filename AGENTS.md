@@ -21,6 +21,8 @@ If Chromium is missing: `npx playwright install chromium`. Full renders also nee
 - `packages/lightbox/src/engine`: light, surfaces, lens, reel director. No instrument knowledge in here, and no imports from outside it: other projects copy this folder. Its `README.md` is the guide they follow, so keep it true.
 - `packages/lightbox/src/objects`: one file per instrument. `hardware.js` holds the shared finishes and parts.
 - `apps/web`: the public page. `packages/render`: command line rendering. `packages/checks`: checks and pictures.
+- `packages/assembly`: a film of a car building itself, with its own renderer. Only borrows `engine/kit.js`. Read its `README.md` first.
+- `studio`: HTML scenes to MP4, for type, edits and loops. The method is `.claude/skills/opused/SKILL.md`; the house rules in `studio/README.md` win over it.
 - `reels/*.json`: shot lists. `docs/making.md`: how to model an object and direct a reel.
 
 ## Never
@@ -30,6 +32,7 @@ If Chromium is missing: `npx playwright install chromium`. Full renders also nee
 - Copy code, models or designs from the camera study named in `THIRD-PARTY.md`.
 - Add sound to a reel unless the owner asks for it.
 - Rename a part without searching `reels/` and `packages/checks/stills.mjs`. They focus on parts by name.
+- Add Claude credits to commits, docs or videos.
 
 ## Things that bite
 
