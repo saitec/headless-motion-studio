@@ -1,10 +1,22 @@
-# Lightbox
+# Headless Motion Studio
+
+Make videos with code. No editing app, no timeline to drag. You write a scene, a hidden browser draws every frame, and you get an MP4.
+
+| Type, line art, charts, ready-made looks | Realistic 3D objects |
+| --- | --- |
+| ![One dot plans a path towards a far point](docs/thirty-years.gif) | ![The whole family on a dark floor](docs/stills/ensemble.jpg) |
+| **The motion studio.** One HTML file in, one video out. [Start with this](studio/README.md), or [see the styles](docs/styles.md). | **Lightbox.** Studio light and real-looking surfaces for 3D objects. [Use it in another project](packages/lightbox/src/engine/README.md). |
+
+    npm ci
+    npm run studio:render -- studio/examples/thirty-years.html out/first.mp4
+
+You need Node 22 or later, Chrome and ffmpeg.
+
+## Lightbox and its seven instruments
 
 Seven instruments of Tamil Nadu, redesigned as if a very careful gadget company had made them, and the studio that photographs them.
 
-**Live: https://saitec.github.io/lightbox/**
-
-![The whole family on a dark floor](docs/stills/ensemble.jpg)
+**Live: https://saitec.github.io/headless-motion-studio/**
 
 Turn an instrument and the light changes. One side is lit, one side falls almost to black, and one side is soaked in orange. Leave it alone and it sways a little, as if it hung from a wire. You can pull it apart, move the shadow, save a still, or save a vertical video for a reel.
 
@@ -27,7 +39,7 @@ Here's what a finished one looks like: [a 20 second reel of all seven](docs/reel
 
 More pictures, close up and on a phone: [docs/tour.md](docs/tour.md).
 
-## Start
+## Start the instrument page
 
 You need Node 22 or later.
 
@@ -49,9 +61,11 @@ Open http://localhost:4173. Save a file, refresh the page, see the change.
     examples/                    a small lamp model for trying your own file
     docs/                        how to make things, and all the pictures
 
-## Two more ways to make a video
+## Three more ways to make a video
 
 **The motion studio** in `studio` turns one HTML file into an MP4: titles, captions, charts, edits, loops. It comes with a skill file, so an agent opened in this repo knows the whole method. [How to use it](studio/README.md).
+
+**Ready-made styles.** The studio also makes 13 known looks from a small text file: a growing graph, planets in a row, a voxel cottage, old video games. [See them before and after](docs/styles.md).
 
 **The car that builds itself** is a 24 second film made of 1,780 parts, all in code. It's an unofficial study of a robotaxi, and the draft below is half size. [How it works](packages/assembly/README.md), [full draft](docs/car.mp4).
 
@@ -110,7 +124,7 @@ The lights, surfaces, lens and film live in one folder that knows nothing about 
 
 **To hand it to an agent,** paste this into any project:
 
-> Read https://raw.githubusercontent.com/saitec/lightbox/main/llms.txt and use that realism here.
+> Read https://raw.githubusercontent.com/saitec/headless-motion-studio/main/llms.txt and use that realism here.
 
 **To make it permanent,** copy `skills/studio-realism` into `~/.claude/skills/`. Claude Code then reaches for it whenever a project needs realistic 3D.
 

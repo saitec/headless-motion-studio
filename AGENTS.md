@@ -22,7 +22,7 @@ If Chromium is missing: `npx playwright install chromium`. Full renders also nee
 - `packages/lightbox/src/objects`: one file per instrument. `hardware.js` holds the shared finishes and parts.
 - `apps/web`: the public page. `packages/render`: command line rendering. `packages/checks`: checks and pictures.
 - `packages/assembly`: a film of a car building itself, with its own renderer. Only borrows `engine/kit.js`. Read its `README.md` first.
-- `studio`: HTML scenes to MP4, for type, edits and loops. The method is `.claude/skills/opused/SKILL.md`; the house rules in `studio/README.md` win over it.
+- `studio`: HTML scenes to MP4, for type, edits and loops. The method is `.claude/skills/opused/SKILL.md`; the house rules in `studio/README.md` win over it. `studio/style.py` makes 13 ready looks (`.claude/skills/animation-styles/SKILL.md`). Only replace a file in `studio/styles` after `studio/judge.py` accepts it.
 - `reels/*.json`: shot lists. `docs/making.md`: how to model an object and direct a reel.
 
 ## Never

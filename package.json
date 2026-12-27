@@ -1,5 +1,5 @@
 {
-  "name": "lightbox",
+  "name": "headless-motion-studio",
   "version": "1.0.0",
   "description": "Studio-lit product rendering and reel making with three.js WebGPU",
   "type": "module",
@@ -24,10 +24,12 @@
     "@fontsource-variable/anek-tamil": "^6.0.0",
     "delaunator": "^5.1.0",
     "esbuild": "^0.28.2",
+    "gsap": "^3.15.1",
     "mediabunny": "^1.66.8",
     "puppeteer-core": "^26.3.0",
     "three": "^0.188.0",
-    "three-mesh-bvh": "^0.10.1"
+    "three-mesh-bvh": "^0.10.1",
+    "three-styles": "npm:three@^0.169.0"
   },
   "private": true,
   "devDependencies": {

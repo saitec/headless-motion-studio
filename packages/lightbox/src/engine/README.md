@@ -8,8 +8,8 @@ Written for a coding agent. Read this page, then only the file you need.
 
 ## Put it in a project
 
-    git clone --depth 1 https://github.com/saitec/lightbox /tmp/lightbox
-    cp -r /tmp/lightbox/packages/lightbox/src/engine src/realism
+    git clone --depth 1 https://github.com/saitec/headless-motion-studio /tmp/headless-motion-studio
+    cp -r /tmp/headless-motion-studio/packages/lightbox/src/engine src/realism
     npm install three@0.188 three-mesh-bvh
 
 Keep three on 0.188 until you have compared pictures on a newer one. This code leans on parts of three that change often.
@@ -22,7 +22,7 @@ Keep three on 0.188 until you have compared pictures on a newer one. This code l
     R.start((t) => false);          // live. Return true on frames where something moved
     // or one finished picture: R.still({ samples: 24 })
 
-A whole page that does this: [`examples/realism`](../../../../examples/realism). `npm run example -- out/kettle.jpg "still=16"` in the lightbox repo draws it from a copy of this folder alone.
+A whole page that does this: [`examples/realism`](../../../../examples/realism). `npm run example -- out/kettle.jpg "still=16"` in this repo draws it from a copy of this folder alone.
 
 ## Choose how much to take
 
@@ -139,4 +139,4 @@ Draw it from the front, from 90 degrees round, and close up. You should see a li
 
 ## Whose it is
 
-The code belongs to the owner of `saitec/lightbox`, who reuses it in their own projects. There's no licence for anyone else yet. The lighting approach was studied from Fabian Albert's [camera study](https://demos.eleveight.studio/camera), and no code was copied from it. Many of the finishes adapt ideas from [GLSL Studies](https://github.com/gokayfem/glsl-studies) by Gökay Aydoğan, and the hash in `detail.js` is Dave Hoskins'. Both are MIT, with notices in [`THIRD-PARTY.md`](../../../../THIRD-PARTY.md). Take those notices with you. Keep that credit, and don't copy that site's code or model.
+The code belongs to the owner of `saitec/headless-motion-studio`, who reuses it in their own projects. There's no licence for anyone else yet. The lighting approach was studied from Fabian Albert's [camera study](https://demos.eleveight.studio/camera), and no code was copied from it. Many of the finishes adapt ideas from [GLSL Studies](https://github.com/gokayfem/glsl-studies) by Gökay Aydoğan, and the hash in `detail.js` is Dave Hoskins'. Both are MIT, with notices in [`THIRD-PARTY.md`](../../../../THIRD-PARTY.md). Take those notices with you. Keep that credit, and don't copy that site's code or model.
