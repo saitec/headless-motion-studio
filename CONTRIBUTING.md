@@ -11,7 +11,7 @@ You don't need to be a 3D person to change this.
 
 ## The proper way
 
-    git clone https://github.com/saitec/lightbox && cd lightbox
+    git clone https://github.com/saitec/headless-motion-studio && cd headless-motion-studio
     npm ci
     npx playwright install chromium
     npm run dev

@@ -32,7 +32,7 @@ await check('every instrument renders', () => {
 await check('the realism folder works on its own', async () => {
   const dir = 'packages/lightbox/src/engine/', code = fs.readdirSync(dir).filter((f) => f.endsWith('.js')).map((f) => fs.readFileSync(dir + f, 'utf8')).join('\n'), guide = fs.readFileSync(dir + 'README.md', 'utf8');
   for (const row of guide.split('## Where each effect lives')[1].split('\n## ')[0].split('\n').filter((l) => l.startsWith('| ') && l.includes('.js'))) for (const [, n] of row.matchAll(/`([^`]+)`/g)) must(n.endsWith('.js') ? fs.existsSync(dir + n) : n.split('.').every((w) => new RegExp(`\\b${w}\\b`).test(code)), `the guide mentions ${n}, which is gone`);
-  for (const [, f] of fs.readFileSync('llms.txt', 'utf8').matchAll(/lightbox\/main\/([^)\s]+)/g)) must(fs.existsSync(f), `llms.txt links to ${f}, which is missing`);
+  for (const [, f] of fs.readFileSync('llms.txt', 'utf8').matchAll(/headless-motion-studio\/main\/([^)\s]+)/g)) must(fs.existsSync(f), `llms.txt links to ${f}, which is missing`);
   for (const [, f] of guide.matchAll(/\]\((\.\.[^)]+)\)/g)) must(fs.existsSync(dir + f), `the guide links to ${f}, which is missing`);
   await example('out/check/kettle.jpg', 'still=2'); const s = fs.statSync('out/check/kettle.jpg').size; must(s > 14000, `the kettle came out blank (${s} bytes)`);
 });

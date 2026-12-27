@@ -1,0 +1,72 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>30 years, 6 months</title>
+<!-- One dot, one line, one far point. From the battle card "30 years, 6 months". Words and times are in LINES. -->
+<style>
+@font-face{font-family:Poppins;src:url(fonts/poppins-latin-400-normal.woff2)}
+*{margin:0}body{background:#000;width:1080px;height:1920px;overflow:hidden}canvas{display:block}
+</style></head><body><canvas id="c" width="1080" height="1920"></canvas><script>
+const LINES = [                      // [from, to, words]
+  [-1, 2.7, ['facebook looks', '30 years out.']],
+  [2.7, 5.3, ['it plans the next', 'six months.']],
+  [5.3, 8.3, ['then it looks up', 'again.']],
+  [8.3, 11.9, ['sixty short plans.']],
+  [11.9, 99, ['one long view.']],
+];
+const g = document.getElementById('c').getContext('2d'), N = 60, TAU = Math.PI * 2;
+const cl = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), mix = (a, b, k) => a + (b - a) * k;
+const io = x => { x = cl(x); return x * x * x * (x * (6 * x - 15) + 10); }, out = x => 1 - (1 - cl(x)) ** 3;
+// sixty steps: each one aims at the far point, and the far point moves a little every time
+let seed = 11; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647 - .5;
+const P = []; for (let k = 0; k <= N; k++) P.push([9 * Math.sin(k * Math.PI / 25) * Math.sin(k * Math.PI / N) + (k && k < N ? rnd() * .34 : 0), -k]);
+P[1][0] = .1; P[2][0] = .62;
+const at = k => { const i = Math.min(N - 1, Math.floor(k)), f = k - i; return [mix(P[i][0], P[i + 1][0], f), mix(P[i][1], P[i + 1][1], f)]; };
+const head = i => { const a = P[Math.min(i, N - 1)], b = P[Math.min(i, N - 1) + 1]; return Math.atan2(b[1] - a[1], b[0] - a[0]); };
+// how many steps are planned (drawn) and walked at time t
+const RUN = 8.3, END = 11.9;
+const run = t => 2 + (N - 2) * (u => u < .5 ? 2 * u * u : 1 - 2 * (1 - u) ** 2)(cl((t - RUN) / (END - RUN)));
+const walked = t => t < 5.3 ? io((t - 3.7) / 1.3) : t < RUN ? 1 + io((t - 7) / 1.1) : run(t);
+const drawn = t => t < 5.3 ? out((t - 2.8) / .7) : t < RUN ? 1 + out((t - 6.35) / .6) : Math.min(N, run(t) + 1 * cl((t - RUN) / .3));
+const aim = t => {
+  if (t < RUN) return mix(head(0), head(1), io((t - 5.5) / .8));
+  const k = Math.min(N - 1.001, run(t) - .5), i = Math.max(1, Math.floor(k)), a = head(i), b = head(Math.min(N - 1, i + 1));
+  const smooth = (head(Math.max(1, i - 2)) + head(Math.max(1, i - 1)) + a + b + head(Math.min(N - 1, i + 2))) / 5;
+  return mix(head(1), smooth, io((t - RUN) / .8));
+};
+function text(t) {
+  g.font = '400 84px Poppins'; g.textAlign = 'center'; g.fillStyle = '#f4f4f4';
+  for (const [a, b, w] of LINES) {
+    const o = Math.min(cl((t - a) / .3), cl((b - t) / .2)); if (o <= 0) continue;
+    g.globalAlpha = o; w.forEach((s, i) => g.fillText(s, 540, 330 + i * 104)); g.globalAlpha = 1;
+  }
+}
+const dot = (x, y, r, o = 1) => { g.globalAlpha = o; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); g.globalAlpha = 1; };
+const ring = (x, y, r, o, w = 2.5) => { if (o <= 0) return; g.globalAlpha = o; g.lineWidth = w; g.beginPath(); g.arc(x, y, r, 0, TAU); g.stroke(); g.globalAlpha = 1; };
+function draw(t) {
+  g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.fillStyle = '#000'; g.fillRect(0, 0, 1080, 1920);
+  g.fillStyle = g.strokeStyle = '#fff'; g.lineCap = g.lineJoin = 'round';
+  const w = io((t - RUN - .1) / 3.1), S = Math.exp(mix(Math.log(300), Math.log(16.5), w)), D = at(walked(t));
+  const fx = mix(D[0], 0, w), fy = mix(D[1], 0, w), Y0 = mix(1400, 1590, w), scr = ([x, y]) => [540 + (x - fx) * S, Y0 + (y - fy) * S];
+  const d = scr(D), a = aim(t), left = Math.hypot(P[N][0] - D[0], P[N][1] - D[1]) * S, ca = Math.cos(a), sa = Math.sin(a),
+    // the far point stays on the page and clear of the words
+    room = Math.min(ca > 0 ? (970 - d[0]) / ca : ca < 0 ? (110 - d[0]) / ca : 1e9, sa < 0 ? (450 - d[1]) / sa : 1e9), far = Math.max(0, Math.min(left, 800, room));
+  const star = left < 1 ? scr(P[N]) : [d[0] + Math.cos(a) * far, d[1] + Math.sin(a) * far], gap = left < 260 ? io(left / 260) : 1;
+  const fs = [mix(scr(P[N])[0], star[0], gap), mix(scr(P[N])[1], star[1], gap)];
+  // the long look: a hairline to the far point, with a glance running along it
+  const L = Math.hypot(fs[0] - d[0], fs[1] - d[1]), fade = cl(L / 80);
+  g.globalAlpha = .42 * fade; g.lineWidth = 2; g.beginPath(); g.moveTo(...d); g.lineTo(...fs); g.stroke(); g.globalAlpha = 1;
+  for (const s of [-.35, 1.15, 5.95]) { const q = (t - s) / 1.15; if (q > 0 && q < 1) { const e = io(q), e0 = Math.max(0, e - .16); g.globalAlpha = Math.sin(Math.PI * q); g.lineWidth = 8; g.beginPath(); g.moveTo(mix(d[0], fs[0], e0), mix(d[1], fs[1], e0)); g.lineTo(mix(d[0], fs[0], e), mix(d[1], fs[1], e)); g.stroke(); g.globalAlpha = 1; } }
+  // the short plans
+  const K = drawn(t), thick = mix(9, 4.5, w), kr = mix(9, 3.6, w);
+  if (K > 0) { g.lineWidth = thick; g.beginPath(); g.moveTo(...scr(P[0])); for (let i = 1; i <= Math.floor(K); i++) g.lineTo(...scr(P[i])); g.lineTo(...scr(at(K))); g.stroke(); }
+  for (let i = 0; i <= Math.floor(K + 1e-6); i++) { const [x, y] = scr(P[i]); if (y < 2000) { g.fillStyle = '#000'; dot(x, y, kr + 3); g.fillStyle = '#fff'; dot(x, y, kr); } }
+  // the far point, and you
+  const tw = 1 + .12 * Math.sin(t * 2.6); dot(fs[0], fs[1], 9); ring(fs[0], fs[1], 26 * tw, .55 * (1 - cl((t - END) / .3)));
+  for (const s of [-.12, .75, 2.25, 7.05]) ring(fs[0], fs[1], 26 + 90 * out((t - s) / .9), t > s ? .7 * (1 - cl((t - s) / .9)) : 0);
+  dot(d[0], d[1], mix(24, 15, w)); ring(d[0], d[1], 24 + 80 * out((t - 5.05) / .8), t > 5.05 ? .7 * (1 - cl((t - 5.05) / .8)) : 0);
+  for (const s of [END, END + .22]) ring(d[0], d[1], 15 + 330 * out((t - s) / 1.5), t > s ? .8 * (1 - cl((t - s) / 1.5)) : 0);
+  // one last glance back along the whole way
+  const b = (t - 12.7) / 1.5; if (b > 0 && b < 1) { const k = N * io(b), [x, y] = scr(at(k)); dot(x, y, 11, Math.sin(Math.PI * b)); }
+  text(t);
+}
+window.STUDIO = { width: 1080, height: 1920, fps: 30, duration: 14.8, ready: false, seek: draw };
+document.fonts.load('84px Poppins').then(() => { draw(0); STUDIO.ready = true; });
+</script></body></html>

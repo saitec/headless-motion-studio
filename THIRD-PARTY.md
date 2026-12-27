@@ -9,10 +9,13 @@
 | GLSL Studies, ideas and numbers adapted in the engine | Gökay Aydoğan | MIT, notice below |
 | Hash without sine, in `detail.js` | Dave Hoskins | MIT, notice below |
 | Opused skill and the three scripts in `studio` | @Y0urDumble | none stated |
+| Animation styles: the three templates in `studio/styles`, adapted | Artem Novitckii | MIT, notice below |
+| GSAP | Webflow | GSAP standard licence, free to use |
 | puppeteer-core | Google | Apache-2.0 |
 | esbuild | Evan Wallace | MIT |
 | Playwright | Microsoft | Apache-2.0 |
 | Anek Tamil typeface, through Fontsource | Ek Type | SIL Open Font License 1.1 |
+| Poppins typeface, in `studio/examples/fonts` | Indian Type Foundry, Jonny Pinhorn | SIL Open Font License 1.1 |
 
 The lighting approach was studied from Fabian Albert's camera study at https://demos.eleveight.studio/camera. No code, model or design was copied from it.
 
@@ -24,7 +27,7 @@ This repo has no licence of its own yet, which means all rights are reserved unt
 
 ## MIT notices
 
-Copyright (c) 2014 David Hoskins, for the hash. Copyright (c) 2026 Gökay Aydoğan, for GLSL Studies:
+Copyright (c) 2014 David Hoskins, for the hash. Copyright (c) 2026 Gökay Aydoğan, for GLSL Studies. Copyright (c) 2026 Artem Novitckii, for the animation styles:
 
     MIT License
 
