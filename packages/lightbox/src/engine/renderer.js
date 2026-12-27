@@ -1,6 +1,6 @@
 // Frame pipeline. One code path serves live preview and final reels:
 //   each sub-frame: jittered light + lens + pixel + time -> shadows -> G-buffer -> glass -> bounce/reflections -> residual blur
-//   all sub-frames are averaged in linear HDR, then bloom + film response are applied once.
+//   all sub-frames are averaged, each pixel weighted down above white so edges stay smooth, then bloom + film response are applied once.
 // With 1 sub-frame it behaves like a game renderer; with 16-64 it converges to a real lens and real soft lights.
 import * as THREE from 'three/webgpu';
 import { Fn, float, vec2, vec3, vec4, uniform, uniformArray, dot, normalize, max, min, mix, pow, abs, smoothstep, length, sqrt, exp, select, clamp, saturate, texture, floor, fract, sin, cos,
@@ -166,12 +166,14 @@ export class Studio {
         }
         out.divAssign(tot);
       });
-      return vec4(min(out, 40), 1);
+      // Weighted by how bright it will look, not by raw light. Averaged raw, one mirror-bright sample in eight turns a pixel the edge barely touches white, and thin metal draws as a staircase.
+      const w = float(1).div(max(luminance(out).mul(U.exposure).sub(.5), 0).mul(1.4).add(1)).toVar();
+      return vec4(min(out, 40).mul(w), w);
     })();
     this.pGather = quad(gather, { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor, transparent: true });
 
     // --- film ---
-    const acc = this.accum.texture, at = (q) => texture(acc, q).rgb.mul(U.inv);
+    const acc = this.accum.texture, at = (q) => { const a = texture(acc, q).toVar(); return a.rgb.div(max(a.a, 1e-4)); };
     this.pGlow = quad(Fn(() => { const c = at(screenUV).toVar(), l = luminance(c); return vec4(min(c.mul(smoothstep(.35, 1.8, l)), 12), 1); })());
     const film = Fn(() => {
       const st = screenUV.toVar(), o = st.sub(.5).toVar(), r2 = dot(o, o).toVar(), ab = o.mul(r2).mul(U.aberration.mul(4));

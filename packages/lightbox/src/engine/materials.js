@@ -153,9 +153,9 @@ export function createMaterials(S, { transmitted } = {}) {
       else if (o.emissive) emit.addAssign(vec3(U.emissive).mul(U.emissiveIntensity).mul(o.emissiveCore ? mix(.35, 1, pow(saturate(dot(N, V)), 1.6)) : 1));
 
       // ---- lighting -------------------------------------------------------
-      // Fold sub-pixel normal variation into roughness so distant grain does not sparkle.
+      // Fold sub-pixel normal variation into roughness so distant grain does not sparkle. Capped low: this is worked out in blocks of 2x2 pixels, so on thin bevels a strong push draws a dashed line that no number of samples removes.
       const dn = dFdx(N), dm = dFdy(N), va = dot(dn, dn).add(dot(dm, dm));
-      rough.assign(clamp(sqrt(rough.mul(rough).add(min(va.mul(.25), .3))), .045, 1)); coatR.assign(clamp(coatR, .03, 1));
+      rough.assign(clamp(sqrt(rough.mul(rough).add(min(va.mul(.25), .06))), .045, 1)); coatR.assign(clamp(coatR, .03, 1));
       const nv = max(dot(N, V), .035).toVar(), a = rough.mul(rough).toVar();
       const filmK = o.film ? { kind: 'soap', ...(typeof o.film === 'string' ? { kind: o.film } : o.film) } : null, filmNm = filmK ? filmDepth(c, filmK).toVar() : null, filmOnMetal = filmK && ['titanium', 'steel'].includes(filmK.kind);
       if (filmOnMetal) albedo.assign(mix(albedo, film(filmK.kind, filmNm, nv), metal.mul(filmK.amount ?? 1)));

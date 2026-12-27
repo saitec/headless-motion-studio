@@ -79,7 +79,7 @@ From the command line, with ffmpeg installed:
 
     npx playwright install chromium
     npm run reel -- reels/tamil-instruments.json out/board.jpg --sheet
-    npm run reel -- reels/tamil-instruments.json out/reel.mp4 --gpu --w 1080 --h 1920 --samples 24
+    npm run reel -- reels/tamil-instruments.json out/reel.mp4 --gpu --w 1080 --h 1920
 
 The first `reel` line draws a storyboard with one picture per shot. Look at it before you start the second, which takes a while. `--gpu` uses your graphics card. Leave it out and the video renders in software, which gives the same picture very slowly. If it stops halfway, run it again and it carries on. After you edit a reel, delete `out/reel.mp4.frames` first or you'll get old frames.
 
@@ -157,7 +157,7 @@ Read [AGENTS.md](AGENTS.md) first. It's under a page: the commands, where things
 ## Still not perfect
 
 - It was built and tested on a machine without a graphics card. The picture is right, but how smoothly it runs on real phones and laptops still needs checking.
-- Tiny printed letters get a little rough in videos made with few samples. Use `--samples 24`.
+- Tiny printed letters get a little rough in small drafts. Render at `--w 1080 --h 1920` for posting.
 - An uploaded model only gets the finishes saved in its file. The finest close-ups need an object built in code.
 
 ## Credit

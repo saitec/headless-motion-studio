@@ -43,7 +43,8 @@ If Chromium is missing: `npx playwright install chromium`. Full renders also nee
 - `home` is the camera angle a light setup was made for. Turning away from it slides the lights. Reels use the middle of the shot unless told otherwise.
 - `dark` moves the shadow: -.5 is fully lit, 1 leaves almost only orange. The hanging sway adds a little of its own.
 - Grit that stays when you raise `samples` is a bug, not noise. First check the channel's step in `STEP` (`studio.js`): channels used together need different ones, and a small step never averages out.
-- Render reels for posting with `--w 1080 --h 1920`. The default 720 is for drafts, and thin edges look stepped.
+- Render reels for posting with `--w 1080 --h 1920`. The default 720 is for drafts, and thin edges look stepped. At 1080 it picks 18 samples at `--scale .67` by itself. More small samples beat fewer big ones for the same wait, so raise `--samples` before `--scale`.
+- Video is the product, not the live page. When the two pull apart, pick what makes a better or quicker render.
 - Finished frames are reused from `<output>.frames`. Delete that folder after changing a reel.
 - Without a graphics card everything draws in software. Pictures match, but a frame takes 10 to 60 seconds.
 
