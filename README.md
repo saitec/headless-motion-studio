@@ -67,7 +67,7 @@ Open http://localhost:4173. Save a file, refresh the page, see the change.
 
 **Ready-made styles.** The studio also makes 13 known looks from a small text file: a growing graph, planets in a row, a voxel cottage, old video games. [See them before and after](docs/styles.md).
 
-**The car that builds itself** is a 24 second film made of 1,780 parts, all in code. It's an unofficial study of a robotaxi, and the draft below is half size. [How it works](packages/assembly/README.md), [full draft](docs/car.mp4).
+**The car that builds itself** is a 24 second film made of 1,780 parts, all in code. It's an unofficial study of a robotaxi. [How it works](packages/assembly/README.md), [the film at half size](docs/car.mp4).
 
 ![A small gold car assembling itself from its tyres up, then driving off](docs/car.gif)
 
